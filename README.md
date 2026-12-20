@@ -26,7 +26,7 @@ A lightweight, **100% standalone** transparent Windows soundboard & live keybind
 ## Quick Start (Download Release)
 
 1. Download **`KeyHUD-v1.0.0-win-x64.zip`** from the [Releases](../../releases) page and extract the folder anywhere (e.g., `Desktop\KeyHUD`).
-2. Run **`SounduxKeyHUD.exe`**.
+2. Run **`KeyHUD.exe`**.
    > **Windows SmartScreen note:** Because the executable is not signed with a paid commercial certificate, Windows may show *"Windows protected your PC"* on first run. Click **More info → Run anyway** (or build directly from the C# source below in 1 second).
 3. **Drag & drop** `.mp3` / `.wav` / `.m4a` / `.flac` clips straight onto the window — Key HUD auto-assigns conflict-free macros and icons immediately.
 
@@ -67,7 +67,7 @@ KeyHUD/
 ├── AudioEngine.cs      # Native Windows MediaFoundation decoder + dual WASAPI render engine
 ├── SoundLibrary.cs     # Portable soundboard.json storage, conflict-free macro pool, multi-app importers
 ├── build.ps1           # Zero-dependency single-command build script (csc.exe)
-├── SounduxKeyHUD.ico   # Application & tray icon
+├── KeyHUD.ico          # Application & tray icon
 └── icons/              # Crisp 14×14 sound icons + 64-icon randomized pack
 ```
 

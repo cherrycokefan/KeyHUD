@@ -5,7 +5,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 
-namespace SounduxKeyHUD
+namespace KeyHUD
 {
     public class AudioDeviceInfo
     {

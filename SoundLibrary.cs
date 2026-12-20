@@ -10,7 +10,7 @@ using System.Text.RegularExpressions;
 using System.Web.Script.Serialization;
 using System.Xml;
 
-namespace SounduxKeyHUD
+namespace KeyHUD
 {
     public class SoundEntry
     {
@@ -63,7 +63,8 @@ namespace SounduxKeyHUD
             public string Label;
         }
 
-        public static readonly string AppDataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SounduxKeyHUD");
+        public static readonly string AppDataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "KeyHUD");
+        public static readonly string LegacyAppDataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SounduxKeyHUD");
         public static readonly string LegacySounduxDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Soundux");
         public static readonly string LegacySounduxConfig = Path.Combine(LegacySounduxDir, "config.json");
         public static readonly string SoundboardPath = Path.Combine(AppDataDir, "soundboard.json");
@@ -328,6 +329,12 @@ namespace SounduxKeyHUD
         public static SoundboardData LoadOrMigrate()
         {
             Directory.CreateDirectory(AppDataDir);
+            // One-time migration from earlier %APPDATA%\SounduxKeyHUD folder if present
+            string legacySb = Path.Combine(LegacyAppDataDir, "soundboard.json");
+            if (!File.Exists(SoundboardPath) && File.Exists(legacySb))
+            {
+                try { File.Copy(legacySb, SoundboardPath, false); } catch { }
+            }
             if (!File.Exists(SoundboardPath))
             {
                 var fresh = new SoundboardData();
@@ -430,7 +437,7 @@ namespace SounduxKeyHUD
             try
             {
                 string targetDir = ResolveDefaultSoundsDir();
-                string cheat = Path.Combine(targetDir, "Soundux-Macros.txt");
+                string cheat = Path.Combine(targetDir, "KeyHUD-Macros.txt");
                 var lines = new List<string>
                 {
                     "Key HUD Active Macros (Updated " + DateTime.Now.ToString("yyyy-MM-dd HH:mm") + ")",
@@ -499,7 +506,7 @@ namespace SounduxKeyHUD
                 var ser = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
                 var pulledMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-                foreach (string stPath in new[] { Path.Combine(LegacySounduxDir, "sync_state.json"), SyncStatePath })
+                foreach (string stPath in new[] { Path.Combine(LegacySounduxDir, "sync_state.json"), Path.Combine(LegacyAppDataDir, "sync_state.json"), SyncStatePath })
                 {
                     if (!File.Exists(stPath)) continue;
                     try

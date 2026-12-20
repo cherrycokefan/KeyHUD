@@ -28,12 +28,12 @@ using Drawing2D = System.Drawing.Drawing2D;
 using DrawingImaging = System.Drawing.Imaging;
 using Forms = System.Windows.Forms;
 
-[assembly: AssemblyTitle("Soundux Key HUD")]
+[assembly: AssemblyTitle("Key HUD")]
 [assembly: AssemblyDescription("Standalone transparent soundboard + keybind HUD + pop-out mini keyboard")]
-[assembly: AssemblyProduct("Soundux Key HUD")]
-[assembly: AssemblyVersion("6.0.0.0")]
+[assembly: AssemblyProduct("Key HUD")]
+[assembly: AssemblyVersion("1.0.0.0")]
 
-namespace SounduxKeyHUD
+namespace KeyHUD
 {
     public class ThemePalette
     {
@@ -537,9 +537,11 @@ namespace SounduxKeyHUD
             {
                 Directory.CreateDirectory(SoundboardLibrary.AppDataDir);
                 string dst = System.IO.Path.Combine(SoundboardLibrary.AppDataDir, fileName);
+                if (File.Exists(dst)) return;
+                string prevHud = System.IO.Path.Combine(SoundboardLibrary.LegacyAppDataDir, fileName);
+                if (File.Exists(prevHud)) { File.Copy(prevHud, dst, false); return; }
                 string src = System.IO.Path.Combine(SoundboardLibrary.LegacySounduxDir, fileName);
-                if (!File.Exists(dst) && File.Exists(src))
-                    File.Copy(src, dst, false);
+                if (File.Exists(src)) File.Copy(src, dst, false);
             }
             catch { }
         }
@@ -572,7 +574,7 @@ namespace SounduxKeyHUD
             _themes = BuildThemes();
             _theme  = _themes[0]; // Cyber default
 
-            Title = "Soundux Key HUD";
+            Title = "Key HUD";
             WindowStyle = WindowStyle.None;
             AllowsTransparency = true;
             Background = Brushes.Transparent;
@@ -1436,7 +1438,7 @@ namespace SounduxKeyHUD
                 Padding = new Thickness(4.5, 1.5, 5.0, 1.5),
                 Margin = new Thickness(0, 0, 4, 0),
                 Cursor = Cursors.Hand,
-                ToolTip = "Open quick guide explaining how everything in Soundux Key HUD works",
+                ToolTip = "Open quick guide explaining how everything in Key HUD works",
                 Child = _readmeText
             };
             _readmeBtn.MouseEnter += (s, e) => { _readmeHover = true; UpdateReadmeButtonVisual(); };
@@ -2590,7 +2592,7 @@ namespace SounduxKeyHUD
                 _trayIcon = new Forms.NotifyIcon();
                 string exePath = Assembly.GetExecutingAssembly().Location;
                 _trayIcon.Icon = System.Drawing.Icon.ExtractAssociatedIcon(exePath);
-                _trayIcon.Text = "Soundux Key HUD";
+                _trayIcon.Text = "Key HUD";
                 _trayIcon.Visible = true;
 
                 var menu = new Forms.ContextMenuStrip();
@@ -3574,7 +3576,7 @@ namespace SounduxKeyHUD
             var mPick = new MenuItem { Header = "Upload / Pick Custom Icon (≤14×14 or auto-fit)..." };
             mPick.Click += (s, e) => PickCustomIconForItem(item);
             var mRemove = new MenuItem { Header = "Remove / Unbind Sound" };
-            mRemove.Click += (s, e) => RemoveItemFromSoundux(item);
+            mRemove.Click += (s, e) => RemoveSoundItem(item);
 
             cm.Items.Add(mPreview);
             cm.Items.Add(mStopPreview);
@@ -3873,7 +3875,7 @@ namespace SounduxKeyHUD
             catch { ShowHeaderStatus("Icon error", "#F87171", 2500); }
         }
 
-        private void RemoveItemFromSoundux(KeybindItem item)
+        private void RemoveSoundItem(KeybindItem item)
         {
             bool wasTopmost = Topmost;
             try
@@ -4452,7 +4454,7 @@ namespace SounduxKeyHUD
                 using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", false))
                 {
                     if (key == null) return false;
-                    object val = key.GetValue("SounduxKeyHUD");
+                    object val = key.GetValue("KeyHUD") ?? key.GetValue("SounduxKeyHUD");
                     return val != null && !string.IsNullOrWhiteSpace(val.ToString());
                 }
             }
@@ -4467,10 +4469,11 @@ namespace SounduxKeyHUD
                 {
                     if (key != null)
                     {
+                        key.DeleteValue("SounduxKeyHUD", false);
                         if (enable)
-                            key.SetValue("SounduxKeyHUD", "\"" + Assembly.GetExecutingAssembly().Location + "\"");
+                            key.SetValue("KeyHUD", "\"" + Assembly.GetExecutingAssembly().Location + "\"");
                         else
-                            key.DeleteValue("SounduxKeyHUD", false);
+                            key.DeleteValue("KeyHUD", false);
                     }
                 }
                 _autoStartEnabled = enable;
@@ -5530,11 +5533,11 @@ namespace SounduxKeyHUD
         public static void Main(string[] args)
         {
             bool createdNew;
-            using (var mutex = new Mutex(true, "Local\\SounduxKeyHUD_SingleInstance_Mutex", out createdNew))
+            using (var mutex = new Mutex(true, "Local\\KeyHUD_SingleInstance_Mutex", out createdNew))
             {
                 if (!createdNew)
                 {
-                    foreach (var p in Process.GetProcessesByName("SounduxKeyHUD"))
+                    foreach (var p in Process.GetProcessesByName("KeyHUD"))
                     {
                         if (p.MainWindowHandle != IntPtr.Zero)
                         {
