@@ -397,11 +397,20 @@ namespace KeyHUD
         private readonly string _packIconsDir;
         private readonly string _customIconsDir;
         private readonly string _customIconCacheDir;
-        private FontFamily _appFont = new FontFamily("Montserrat, Microsoft YaHei UI, Segoe UI");
+        private FontFamily _appFont = new FontFamily("Segoe UI, Microsoft YaHei UI");
         private FontFamily _kbFont = new FontFamily("Bahnschrift, Microsoft YaHei UI, Segoe UI");
+        private bool _useAltFont = false;
         private string _language = "en"; // "en", "zh", "de"
         private bool _chineseMode { get { return _language == "zh"; } }
         private bool _germanMode { get { return _language == "de"; } }
+
+        private FontFamily ResolveAppFont()
+        {
+            if (_chineseMode) return new FontFamily("Microsoft YaHei UI, Segoe UI");
+            return _useAltFont
+                ? new FontFamily("Montserrat, Microsoft YaHei UI, Segoe UI")
+                : new FontFamily("Segoe UI, Microsoft YaHei UI");
+        }
 
         private string T(string en, string zh, string de)
         {
@@ -436,6 +445,7 @@ namespace KeyHUD
         private readonly List<KeybindItem> _items = new List<KeybindItem>();
         private readonly Dictionary<string, List<KeybindItem>> _comboLookup = new Dictionary<string, List<KeybindItem>>();
         private readonly Dictionary<int, KeyboardKeyVisual> _kbKeys = new Dictionary<int, KeyboardKeyVisual>();
+        private readonly Dictionary<int, KeyboardKeyVisual> _numpadKeys = new Dictionary<int, KeyboardKeyVisual>();
         private readonly List<TextBlock> _sectionHeaders = new List<TextBlock>();
         private readonly HashSet<string> _collapsedTabs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, Border> _themeSwatches = new Dictionary<string, Border>();
@@ -450,6 +460,25 @@ namespace KeyHUD
 
         [DllImport("user32.dll", SetLastError = true)]
         private static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
+
+        [DllImport("user32.dll")]
+        private static extern short GetKeyState(int nVirtKey);
+
+        [DllImport("user32.dll")]
+        private static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+
+        private static bool IsNumLockOn() { return (GetKeyState(0x90) & 0x0001) != 0; }
+
+        private void ToggleSystemNumLock()
+        {
+            try
+            {
+                keybd_event(0x90, 0x45, 0x0001, UIntPtr.Zero);
+                keybd_event(0x90, 0x45, 0x0001 | 0x0002, UIntPtr.Zero);
+            }
+            catch { }
+            Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(RefreshKeyboard));
+        }
 
         private double _bgAlpha = 0.72;
         private double _cardFontScale = 1.0;
@@ -477,10 +506,18 @@ namespace KeyHUD
         private bool _hideCardIcons = false;
         private bool _hideHoverKeyOverlay = false;
         private bool _legacyKeyboard = false;
+        private bool _dosKeyboard = false;
+        private bool _showNumpad = false;
         private bool _showKeyboardDots = false;
+        private bool _fullGlowKeyboard = false;
+        private bool _shatterPostLoadFx = false;
+        private bool _skipBootIntro = false;
         private bool _hideGhostButton = false;
         private bool _compactLayeredTiles = false;
         private bool _physicalKeycaps = false;
+        private bool _disableProgressBar = false;
+        private bool _classicTimerBar = false;
+        private bool _classicGlassyActive = false;
         private readonly HashSet<int> _hoveredComboVks = new HashSet<int>();
         private string _hoveredComboGroup = "";
         private KeybindItem _hoveredCardItem = null;
@@ -514,6 +551,10 @@ namespace KeyHUD
         private StackPanel _contentStack;
         private Border _keyboardContainer;
         private Canvas _keyboardCanvas;
+        private Border _numpadContainer;
+        private Canvas _numpadCanvas;
+        private Ellipse _numLockLed;
+        private Button _closeBtn;
         private Button _autoStartBtn;
         private System.Windows.Shapes.Path _autoStartIcon;
         private Button _pinBtn;
@@ -671,8 +712,9 @@ namespace KeyHUD
 
             BuildVisualTree();
             LoadUiState();
-            _appFont = _chineseMode ? new FontFamily("Microsoft YaHei UI, Segoe UI") : new FontFamily("Montserrat, Microsoft YaHei UI, Segoe UI");
+            _appFont = ResolveAppFont();
             _kbFont = _chineseMode ? new FontFamily("Microsoft YaHei UI, Bahnschrift, Segoe UI") : new FontFamily("Bahnschrift, Microsoft YaHei UI, Segoe UI");
+            ApplyAppFontStaticChrome();
             SoundboardLibrary.ActiveProfile = _activeProfile;
             LoadAssignedPackIcons();
             LoadCustomLabels();
@@ -694,7 +736,7 @@ namespace KeyHUD
             ApplyLanguageStaticChrome();
             SetupWatchersAndHooks();
             Loaded += (s, e) => Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(SnugStartupHeight));
-            if (showBootIntro) StartInPlaceBootIntro();
+            if (showBootIntro && !_skipBootIntro) StartInPlaceBootIntro();
 
             PreviewMouseWheel += (s, e) =>
             {
@@ -1259,7 +1301,8 @@ namespace KeyHUD
                 LoadKeybinds();
                 ApplyTheme();
             }));
-            var closeBtn = MakeHeaderButton("", "Close HUD", () => Close());
+            _closeBtn = MakeHeaderButton("", T("Close", "关闭", "Schließen"), () => Close());
+            ToolTipService.SetShowDuration(_closeBtn, 6000);
             var closeXHost = new Grid { Width = 8, Height = 8, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             var closeXGeom = Geometry.Parse("M 1.0,1.0 L 7.0,7.0 M 7.0,1.0 L 1.0,7.0");
             var closeXVis = new System.Windows.Shapes.Path
@@ -1283,8 +1326,8 @@ namespace KeyHUD
             closeXHit.MouseLeave += (s, e) => closeXVis.Stroke = BrushFromHex("#CBD5E1");
             closeXHost.Children.Add(closeXVis);
             closeXHost.Children.Add(closeXHit);
-            closeBtn.Content = closeXHost;
-            rightControls.Children.Add(closeBtn);
+            _closeBtn.Content = closeXHost;
+            rightControls.Children.Add(_closeBtn);
 
             Grid.SetColumn(rightControls, 1);
             header.Children.Add(rightControls);
@@ -1338,7 +1381,13 @@ namespace KeyHUD
             bottomGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             bottomGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-            // Compact square-ish Motorola-style blocky keyboard on the LEFT side
+            // Compact square-ish Motorola-style blocky keyboard (+ optional separate cut side Numpad) on the LEFT side
+            var kbRowHost = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Bottom
+            };
             _keyboardContainer = new Border
             {
                 CornerRadius = new CornerRadius(6),
@@ -1351,8 +1400,26 @@ namespace KeyHUD
             _keyboardCanvas = new Canvas { Width = 260, Height = 152 };
             vb.Child = _keyboardCanvas;
             _keyboardContainer.Child = vb;
-            Grid.SetColumn(_keyboardContainer, 0);
-            bottomGrid.Children.Add(_keyboardContainer);
+
+            _numpadContainer = new Border
+            {
+                CornerRadius = new CornerRadius(6),
+                BorderThickness = new Thickness(1.3),
+                Padding = new Thickness(4.5, 4.5, 4.5, 4.5),
+                Margin = new Thickness(4.5, 0, 0, 0),
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Bottom,
+                Visibility = Visibility.Collapsed
+            };
+            var numVb = new Viewbox { Stretch = Stretch.Uniform, Height = 114 };
+            _numpadCanvas = new Canvas { Width = 76, Height = 152 };
+            numVb.Child = _numpadCanvas;
+            _numpadContainer.Child = numVb;
+
+            kbRowHost.Children.Add(_keyboardContainer);
+            kbRowHost.Children.Add(_numpadContainer);
+            Grid.SetColumn(kbRowHost, 0);
+            bottomGrid.Children.Add(kbRowHost);
 
             // Bottom-Right area: stacked controls right (with Ctrl+Alt+H hint anchored inside clockRow left of ReadMe.MD)
             var bottomRightArea = new Grid();
@@ -2315,6 +2382,95 @@ namespace KeyHUD
         private void StartPostLoadBackgroundFx()
         {
             if (_shellGrid == null) return;
+            if (_shatterPostLoadFx)
+            {
+                StartShatterPostLoadBackgroundFx();
+                return;
+            }
+
+            double hostW = ActualWidth > 100 ? ActualWidth : Width;
+            double hostH = ActualHeight > 100 ? ActualHeight : Height;
+
+            var fxHost = new Border
+            {
+                Margin = new Thickness(-8, -6, -8, -6),
+                CornerRadius = new CornerRadius(9),
+                ClipToBounds = true,
+                IsHitTestVisible = false
+            };
+            var fxCanvas = new Canvas
+            {
+                Width = hostW,
+                Height = hostH,
+                IsHitTestVisible = false,
+                Clip = new RectangleGeometry(new Rect(0, 0, hostW, hostH), 9, 9)
+            };
+
+            double barW = Math.Max(110.0, hostW * 0.28);
+            var barFill = new SolidColorBrush(Color.FromArgb(72, 56, 189, 248)); // Flat light blue (#38BDF8)
+            barFill.Freeze();
+            var leadFill = new SolidColorBrush(Color.FromArgb(165, 125, 211, 252)); // Crisp #7DD3FC leading edge
+            leadFill.Freeze();
+
+            var slideBar = new Rectangle
+            {
+                Width = barW,
+                Height = hostH,
+                Fill = barFill
+            };
+            var leadStrip = new Rectangle
+            {
+                Width = 2.5,
+                Height = hostH,
+                Fill = leadFill
+            };
+
+            var slideX = new TranslateTransform(-barW, 0);
+            var leadX = new TranslateTransform(-2.5, 0);
+            slideBar.RenderTransform = slideX;
+            leadStrip.RenderTransform = leadX;
+            fxCanvas.Children.Add(slideBar);
+            fxCanvas.Children.Add(leadStrip);
+            fxHost.Child = fxCanvas;
+
+            // Insert strictly BEHIND _mainHudGrid so the flat light-blue bar slides cleanly across the background
+            _shellGrid.Children.Insert(0, fxHost);
+
+            const double totalDurSec = 1.15;
+            double startX = -barW;
+            double endX = hostW + 12.0;
+
+            var fxSw = Stopwatch.StartNew();
+            var fxTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
+            fxTimer.Tick += (s, e) =>
+            {
+                double t = fxSw.Elapsed.TotalSeconds;
+                if (t >= totalDurSec)
+                {
+                    fxTimer.Stop();
+                    _shellGrid.Children.Remove(fxHost);
+                    return;
+                }
+
+                double p = t / totalDurSec;
+                double ease = p < 0.5
+                    ? 2.0 * p * p
+                    : 1.0 - Math.Pow(-2.0 * p + 2.0, 2.0) / 2.0;
+                double x = startX + (endX - startX) * ease;
+                slideX.X = x;
+                leadX.X = x + barW - 2.5;
+
+                double alpha = 1.0;
+                if (p < 0.10) alpha = p / 0.10;
+                else if (p > 0.78) alpha = Math.Max(0.0, (1.0 - p) / 0.22);
+                fxHost.Opacity = alpha;
+            };
+            fxTimer.Start();
+        }
+
+        private void StartShatterPostLoadBackgroundFx()
+        {
+            if (_shellGrid == null) return;
             double hostW = ActualWidth > 100 ? ActualWidth : Width;
             double hostH = ActualHeight > 100 ? ActualHeight : Height;
 
@@ -2333,11 +2489,9 @@ namespace KeyHUD
                 Clip = new RectangleGeometry(new Rect(0, 0, hostW, hostH), 9, 9)
             };
             fxHost.Child = fxCanvas;
-            // Insert strictly BEHIND _mainHudGrid so it shimmers cleanly across the background area!
             _shellGrid.Children.Insert(0, fxHost);
 
-            // Helper to build a sleek diagonal slanted bar polygon (leaning ~28 deg right, matching user's 3-stepped bar sketch!)
-            double slantRatio = 0.50; // horizontal lean per unit height
+            double slantRatio = 0.50;
             Func<double, double, Color, Color, Color, Polygon> makeSlantBar = (barW, barH, topC, botC, strokeC) =>
             {
                 double dx = barH * slantRatio;
@@ -2363,13 +2517,8 @@ namespace KeyHUD
                 };
             };
 
-            // 3 stepped diagonal cool-colored bars: Long beam, Medium beam, Short corner beam!
-            double h1 = hostH * 1.06;
-            double h2 = hostH * 0.74;
-            double h3 = hostH * 0.34;
-            double w1 = 56.0;
-            double w2 = 40.0;
-            double w3 = 34.0;
+            double h1 = hostH * 1.06, h2 = hostH * 0.74, h3 = hostH * 0.34;
+            double w1 = 56.0, w2 = 40.0, w3 = 34.0;
 
             var bar1 = makeSlantBar(w1, h1, Color.FromArgb(92, 56, 189, 248), Color.FromArgb(30, 37, 99, 235), Color.FromArgb(195, 125, 211, 252));
             var bar2 = makeSlantBar(w2, h2, Color.FromArgb(88, 129, 140, 248), Color.FromArgb(28, 168, 85, 247), Color.FromArgb(185, 196, 181, 253));
@@ -2377,39 +2526,25 @@ namespace KeyHUD
 
             var glowFx = new DropShadowEffect { Color = (Color)ColorConverter.ConvertFromString("#38BDF8"), BlurRadius = 16, ShadowDepth = 0, Opacity = 0.55 };
             glowFx.Freeze();
-            bar1.Effect = glowFx;
-            bar2.Effect = glowFx;
-            bar3.Effect = glowFx;
+            bar1.Effect = glowFx; bar2.Effect = glowFx; bar3.Effect = glowFx;
 
-            // Group the 3 stepped bars cleanly so their bottom edges align right like the sketch
             var trioCanvas = new Canvas { Width = hostW, Height = hostH, IsHitTestVisible = false };
-            double baseStartX = hostW * 0.08;
-            double gap = 11.0;
-
-            double b1X = baseStartX;
-            double b1Y = hostH - h1 + 8;
-            double b2X = b1X + w1 + gap;
-            double b2Y = hostH - h2 + 8;
-            double b3X = b2X + w2 + gap;
-            double b3Y = hostH - h3 + 8;
+            double baseStartX = hostW * 0.08, gap = 11.0;
+            double b1X = baseStartX, b1Y = hostH - h1 + 8;
+            double b2X = b1X + w1 + gap, b2Y = hostH - h2 + 8;
+            double b3X = b2X + w2 + gap, b3Y = hostH - h3 + 8;
 
             var t1 = new TranslateTransform(0, 0);
             var t2 = new TranslateTransform(0, 0);
             var t3 = new TranslateTransform(0, 0);
-            bar1.RenderTransform = t1;
-            bar2.RenderTransform = t2;
-            bar3.RenderTransform = t3;
+            bar1.RenderTransform = t1; bar2.RenderTransform = t2; bar3.RenderTransform = t3;
 
             Canvas.SetLeft(bar1, b1X); Canvas.SetTop(bar1, b1Y);
             Canvas.SetLeft(bar2, b2X); Canvas.SetTop(bar2, b2Y);
             Canvas.SetLeft(bar3, b3X); Canvas.SetTop(bar3, b3Y);
-
-            trioCanvas.Children.Add(bar1);
-            trioCanvas.Children.Add(bar2);
-            trioCanvas.Children.Add(bar3);
+            trioCanvas.Children.Add(bar1); trioCanvas.Children.Add(bar2); trioCanvas.Children.Add(bar3);
             fxCanvas.Children.Add(trioCanvas);
 
-            // Cool alternate palette brushes for subtle color-flicker cycling during the sweep!
             var altFill1 = new LinearGradientBrush(Color.FromArgb(105, 45, 212, 191), Color.FromArgb(35, 56, 189, 248), new Point(0.5, 0), new Point(0.5, 1)); altFill1.Freeze();
             var altFill2 = new LinearGradientBrush(Color.FromArgb(105, 56, 189, 248), Color.FromArgb(35, 99, 102, 241), new Point(0.5, 0), new Point(0.5, 1)); altFill2.Freeze();
             var altFill3 = new LinearGradientBrush(Color.FromArgb(105, 168, 85, 247), Color.FromArgb(35, 56, 189, 248), new Point(0.5, 0), new Point(0.5, 1)); altFill3.Freeze();
@@ -2438,41 +2573,29 @@ namespace KeyHUD
 
                 if (t < scatterStartSec + 0.22)
                 {
-                    // Smooth sweep across the background over 0 -> 1.92s
                     double p = Math.Min(1.0, t / scatterStartSec);
                     double easeOut = 1.0 - Math.Pow(1.0 - p, 2.2);
                     double shift = easeOut * sweepDist;
-                    t1.X = shift;
-                    t2.X = shift * 1.04;
-                    t3.X = shift * 1.09;
+                    t1.X = shift; t2.X = shift * 1.04; t3.X = shift * 1.09;
 
-                    // Crisp electric flicker-in (0..0.42s), shimmering cool pulse (0.42..1.92s), then vanish on scatter
                     double alpha;
                     if (t < 0.10) alpha = t / 0.10;
                     else if (t < 0.17) alpha = 0.28;
                     else if (t < 0.25) alpha = 0.96;
                     else if (t < 0.31) alpha = 0.46;
-                    else if (t < scatterStartSec)
-                        alpha = 0.78 + 0.22 * Math.Sin(t * 17.0);
-                    else
-                        alpha = Math.Max(0.0, 1.0 - (t - scatterStartSec) / 0.18);
-
+                    else if (t < scatterStartSec) alpha = 0.78 + 0.22 * Math.Sin(t * 17.0);
+                    else alpha = Math.Max(0.0, 1.0 - (t - scatterStartSec) / 0.18);
                     trioCanvas.Opacity = alpha;
 
-                    // Cool neon color flicker swaps briefly on harmonic beats
-                    bool alt1 = ((int)(t * 9.0) % 5) == 2;
-                    bool alt2 = ((int)(t * 11.0) % 6) == 3;
-                    bool alt3 = ((int)(t * 8.0) % 4) == 1;
-                    bar1.Fill = alt1 ? altFill1 : origFill1;
-                    bar2.Fill = alt2 ? altFill2 : origFill2;
-                    bar3.Fill = alt3 ? altFill3 : origFill3;
+                    bar1.Fill = (((int)(t * 9.0) % 5) == 2) ? altFill1 : origFill1;
+                    bar2.Fill = (((int)(t * 11.0) % 6) == 3) ? altFill2 : origFill2;
+                    bar3.Fill = (((int)(t * 8.0) % 4) == 1) ? altFill3 : origFill3;
                 }
                 else
                 {
                     trioCanvas.Opacity = 0.0;
                 }
 
-                // At scatterStartSec: fracture the 3 diagonal bars into ~22 slanted triangles & slivers and scatter off!
                 if (!scattered && t >= scatterStartSec)
                 {
                     scattered = true;
@@ -2483,7 +2606,6 @@ namespace KeyHUD
                         Tuple.Create(b2X + curShift * 1.04, b2Y, w2, h2, 7),
                         Tuple.Create(b3X + curShift * 1.09, b3Y, w3, h3, 5)
                     };
-
                     foreach (var bs in barSpecs)
                     {
                         for (int k = 0; k < bs.Item5; k++)
@@ -2496,60 +2618,30 @@ namespace KeyHUD
                             var shFill = new SolidColorBrush(Color.FromArgb(145, colFill.R, colFill.G, colFill.B)); shFill.Freeze();
                             var shStroke = new SolidColorBrush(Color.FromArgb(220, colFill.R, colFill.G, colFill.B)); shStroke.Freeze();
 
-                            // Mix of crisp geometric triangles and slanted long slivers!
-                            Polygon poly = new Polygon
-                            {
-                                Fill = shFill,
-                                Stroke = shStroke,
-                                StrokeThickness = 1.0,
-                                IsHitTestVisible = false
-                            };
+                            var poly = new Polygon { Fill = shFill, Stroke = shStroke, StrokeThickness = 1.0, IsHitTestVisible = false };
                             if (k % 2 == 0)
                             {
                                 double sz = 11 + rng.NextDouble() * 18;
-                                poly.Points = new PointCollection
-                                {
-                                    new Point(sz * 0.55, 0),
-                                    new Point(sz, sz * 0.9),
-                                    new Point(0, sz * 0.72)
-                                };
+                                poly.Points = new PointCollection { new Point(sz * 0.55, 0), new Point(sz, sz * 0.9), new Point(0, sz * 0.72) };
                             }
                             else
                             {
-                                double sw = 7 + rng.NextDouble() * 11;
-                                double sh = 24 + rng.NextDouble() * 34;
-                                double ldx = sh * 0.45;
-                                poly.Points = new PointCollection
-                                {
-                                    new Point(ldx, 0),
-                                    new Point(ldx + sw, 0),
-                                    new Point(sw, sh),
-                                    new Point(0, sh)
-                                };
+                                double sw = 7 + rng.NextDouble() * 11, sh = 24 + rng.NextDouble() * 34, ldx = sh * 0.45;
+                                poly.Points = new PointCollection { new Point(ldx, 0), new Point(ldx + sw, 0), new Point(sw, sh), new Point(0, sh) };
                             }
-
                             var mv = new TranslateTransform(sx, sy);
                             var sp = new RotateTransform(0, 10, 12);
-                            var tg = new TransformGroup();
-                            tg.Children.Add(sp);
-                            tg.Children.Add(mv);
+                            var tg = new TransformGroup(); tg.Children.Add(sp); tg.Children.Add(mv);
                             poly.RenderTransform = tg;
                             fxCanvas.Children.Add(poly);
 
-                            // Scatter outward predominantly along the upward-right diagonal & fanning cleanly off-screen
                             double ang = -0.95 + (rng.NextDouble() - 0.35) * 2.4;
                             double spd = 110.0 + rng.NextDouble() * 210.0;
                             shards.Add(new ScatterShard
                             {
-                                Visual = poly,
-                                Move = mv,
-                                Spin = sp,
-                                X = sx,
-                                Y = sy,
-                                Vx = Math.Cos(ang) * spd,
-                                Vy = Math.Sin(ang) * spd - 25.0,
-                                Angle = 0,
-                                VRot = (rng.NextDouble() - 0.5) * 190.0,
+                                Visual = poly, Move = mv, Spin = sp, X = sx, Y = sy,
+                                Vx = Math.Cos(ang) * spd, Vy = Math.Sin(ang) * spd - 25.0,
+                                Angle = 0, VRot = (rng.NextDouble() - 0.5) * 190.0,
                                 BaseAlpha = 0.72 + rng.NextDouble() * 0.25,
                                 FlickerFreq = 16.0 + rng.NextDouble() * 18.0,
                                 FlickerPhase = rng.NextDouble() * 6.28
@@ -2562,19 +2654,13 @@ namespace KeyHUD
                 {
                     double st = t - scatterStartSec;
                     double sp = Math.Min(1.0, st / (totalDurSec - scatterStartSec));
-                    double dt = 0.016;
-                    double drag = Math.Pow(0.95, 1.0);
+                    double dt = 0.016, drag = 0.95;
                     foreach (var sh in shards)
                     {
-                        sh.X += sh.Vx * dt;
-                        sh.Y += sh.Vy * dt;
-                        sh.Vx *= drag;
-                        sh.Vy *= drag;
+                        sh.X += sh.Vx * dt; sh.Y += sh.Vy * dt;
+                        sh.Vx *= drag; sh.Vy *= drag;
                         sh.Angle += sh.VRot * dt;
-                        sh.Move.X = sh.X;
-                        sh.Move.Y = sh.Y;
-                        sh.Spin.Angle = sh.Angle;
-
+                        sh.Move.X = sh.X; sh.Move.Y = sh.Y; sh.Spin.Angle = sh.Angle;
                         double flicker = 0.65 + 0.35 * Math.Sin(st * sh.FlickerFreq + sh.FlickerPhase);
                         sh.Visual.Opacity = Math.Max(0.0, sh.BaseAlpha * flicker * Math.Pow(1.0 - sp, 1.35));
                     }
@@ -3026,15 +3112,16 @@ namespace KeyHUD
             _keyboardCanvas.Children.Clear();
             _kbKeys.Clear();
 
+            bool retroSkin = _legacyKeyboard || _dosKeyboard;
             double u = 18.0;
-            double gap = _legacyKeyboard ? 1.9 : 1.5;
-            double rowGap = _legacyKeyboard ? 2.1 : 1.85;
+            double gap = _legacyKeyboard ? 1.9 : (_dosKeyboard ? 1.7 : 1.5);
+            double rowGap = _legacyKeyboard ? 2.1 : (_dosKeyboard ? 2.0 : 1.85);
             double[] rowH = new double[] { 20.8, 24.3, 24.3, 24.3, 24.3, 24.3 };
             var legacyModVks = new HashSet<int>(new[] {
                 27, 9, 20, 160, 161, 162, 163, 91, 164, 165, -1, 8, 13,
                 44, 45, 46, 33, 34, 36, 35, 37, 38, 39, 40
             });
-            FontFamily activeKbFont = _legacyKeyboard
+            FontFamily activeKbFont = retroSkin
                 ? (_chineseMode ? new FontFamily("Microsoft YaHei UI, Consolas") : new FontFamily("Consolas"))
                 : _kbFont;
 
@@ -3078,37 +3165,37 @@ namespace KeyHUD
             };
 
             double y = 0;
-            if (_legacyKeyboard)
+            if (_legacyKeyboard || _dosKeyboard)
             {
-                // Classic Motorola Talkabout T900 monochrome olive LCD header bar
+                // Classic header strip: Motorola Talkabout T900 olive LCD OR 90s IBM-PC / DOS recessed badge bar!
                 var hdrBar = new Border
                 {
                     Width = 14.5 * u - gap,
                     Height = 7.4,
-                    Background = BrushFromHex("#84A36E", 240),
-                    BorderBrush = BrushFromHex("#58704B", 160),
+                    Background = _dosKeyboard ? BrushFromHex("#24221F", 248) : BrushFromHex("#84A36E", 240),
+                    BorderBrush = _dosKeyboard ? BrushFromHex("#7A7366", 190) : BrushFromHex("#58704B", 160),
                     BorderThickness = new Thickness(0, 0, 0, 0.7),
-                    CornerRadius = new CornerRadius(2.0)
+                    CornerRadius = new CornerRadius(_dosKeyboard ? 1.2 : 2.0)
                 };
                 var hdrGrid = new Grid();
                 hdrGrid.Children.Add(new TextBlock
                 {
-                    Text = "MOTO T900",
+                    Text = _dosKeyboard ? "IBM-PC / DOS 94" : "MOTO T900",
                     FontFamily = activeKbFont,
-                    FontSize = 5.2,
+                    FontSize = 5.1,
                     FontWeight = FontWeights.Bold,
-                    Foreground = BrushFromHex("#131D11", 245),
+                    Foreground = _dosKeyboard ? BrushFromHex("#F59E0B", 245) : BrushFromHex("#131D11", 245),
                     VerticalAlignment = VerticalAlignment.Center,
                     HorizontalAlignment = HorizontalAlignment.Left,
                     Margin = new Thickness(3, 0, 0, 0)
                 });
                 hdrGrid.Children.Add(new TextBlock
                 {
-                    Text = T("2-WAY", "中文双向", "DE 2-WEGE"),
+                    Text = _dosKeyboard ? T("101-KEY", "中文 DOS", "DE-QWERTZ") : T("2-WAY", "中文双向", "DE 2-WEGE"),
                     FontFamily = activeKbFont,
                     FontSize = 4.9,
                     FontWeight = FontWeights.Bold,
-                    Foreground = BrushFromHex("#131D11", 185),
+                    Foreground = _dosKeyboard ? BrushFromHex("#4ADE80", 220) : BrushFromHex("#131D11", 185),
                     VerticalAlignment = VerticalAlignment.Center,
                     HorizontalAlignment = HorizontalAlignment.Right,
                     Margin = new Thickness(0, 0, 3, 0)
@@ -3124,7 +3211,7 @@ namespace KeyHUD
             for (int r = 0; r < rows.Length; r++)
             {
                 double x = 0;
-                double h = _legacyKeyboard ? (rowH[r] * 0.935) : rowH[r];
+                double h = retroSkin ? (rowH[r] * 0.935) : rowH[r];
                 foreach (var k in rows[r])
                 {
                     int vk = k.Item1;
@@ -3137,7 +3224,7 @@ namespace KeyHUD
                         baseFz = Math.Min(9.2, Math.Max(5.6, (w - 2.4) / Math.Max(1, lbl.Length)));
                     else
                     {
-                        double rawFz = (lbl.Length >= 4 ? 8.2 : (lbl.Length == 3 ? 7.1 : (lbl.Length == 2 ? 8.8 : 12.6))) * (_legacyKeyboard ? 0.97 : 1.04);
+                        double rawFz = (lbl.Length >= 4 ? 8.2 : (lbl.Length == 3 ? 7.1 : (lbl.Length == 2 ? 8.8 : 12.6))) * (retroSkin ? 0.97 : 1.04);
                         baseFz = lbl.Length >= 4 ? Math.Min(rawFz, Math.Max(5.1, (w - 2.2) / (lbl.Length * 0.62))) : rawFz;
                     }
                     var tb = new TextBlock
@@ -3166,7 +3253,7 @@ namespace KeyHUD
                     {
                         Width = w,
                         Height = h,
-                        CornerRadius = new CornerRadius(_legacyKeyboard ? 3.8 : 1.6),
+                        CornerRadius = new CornerRadius(_legacyKeyboard ? 3.8 : (_dosKeyboard ? 1.8 : 1.6)),
                         BorderThickness = new Thickness(1),
                         Child = g
                     };
@@ -3195,6 +3282,180 @@ namespace KeyHUD
 
             _keyboardCanvas.Width = 14.5 * u - gap;
             _keyboardCanvas.Height = y - rowGap;
+            BuildSeparateNumpad();
+        }
+
+        private void BuildSeparateNumpad()
+        {
+            if (_numpadCanvas == null) return;
+            _numpadCanvas.Children.Clear();
+            _numpadKeys.Clear();
+            _numLockLed = null;
+
+            bool retroSkin = _legacyKeyboard || _dosKeyboard;
+            double totalH = (_keyboardCanvas != null && _keyboardCanvas.Height > 10.0) ? _keyboardCanvas.Height : 151.55;
+            double gap = _legacyKeyboard ? 1.9 : (_dosKeyboard ? 1.7 : 1.5);
+            double rowGap = _legacyKeyboard ? 2.1 : (_dosKeyboard ? 2.0 : 1.85);
+            double colW = 19.2;
+            double totalW = 4.0 * colW - gap;
+            var modVks = new HashSet<int>(new[] { 144, 111, 106, 109, 107, 13 });
+
+            FontFamily activeKbFont = retroSkin
+                ? (_chineseMode ? new FontFamily("Microsoft YaHei UI, Consolas") : new FontFamily("Consolas"))
+                : _kbFont;
+
+            double startY = 0.0;
+            if (retroSkin)
+            {
+                var hdrBar = new Border
+                {
+                    Width = totalW,
+                    Height = 7.4,
+                    Background = _dosKeyboard ? BrushFromHex("#24221F", 248) : BrushFromHex("#84A36E", 240),
+                    BorderBrush = _dosKeyboard ? BrushFromHex("#7A7366", 190) : BrushFromHex("#58704B", 160),
+                    BorderThickness = new Thickness(0, 0, 0, 0.7),
+                    CornerRadius = new CornerRadius(_dosKeyboard ? 1.2 : 2.0)
+                };
+                hdrBar.Child = new TextBlock
+                {
+                    Text = _dosKeyboard ? "NUM-LOCK" : "NUM",
+                    FontFamily = activeKbFont,
+                    FontSize = 4.9,
+                    FontWeight = FontWeights.Bold,
+                    Foreground = _dosKeyboard ? BrushFromHex("#4ADE80", 230) : BrushFromHex("#131D11", 230),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    HorizontalAlignment = HorizontalAlignment.Center
+                };
+                Canvas.SetLeft(hdrBar, 0);
+                Canvas.SetTop(hdrBar, 0);
+                _numpadCanvas.Children.Add(hdrBar);
+                startY = 9.0;
+            }
+
+            double rowH = (totalH - startY - 4.0 * rowGap) / 5.0;
+
+            // (vk, label, col, row, colSpan, rowSpan)
+            var keys = new Tuple<int, string, int, int, int, int>[]
+            {
+                Tuple.Create(144, "NUM", 0, 0, 1, 1),
+                Tuple.Create(111, "/",   1, 0, 1, 1),
+                Tuple.Create(106, "*",   2, 0, 1, 1),
+                Tuple.Create(109, "-",   3, 0, 1, 1),
+
+                Tuple.Create(103, "7",   0, 1, 1, 1),
+                Tuple.Create(104, "8",   1, 1, 1, 1),
+                Tuple.Create(105, "9",   2, 1, 1, 1),
+                Tuple.Create(107, "+",   3, 1, 1, 2),
+
+                Tuple.Create(100, "4",   0, 2, 1, 1),
+                Tuple.Create(101, "5",   1, 2, 1, 1),
+                Tuple.Create(102, "6",   2, 2, 1, 1),
+
+                Tuple.Create(97,  "1",   0, 3, 1, 1),
+                Tuple.Create(98,  "2",   1, 3, 1, 1),
+                Tuple.Create(99,  "3",   2, 3, 1, 1),
+                Tuple.Create(13,  "↵",   3, 3, 1, 2),
+
+                Tuple.Create(96,  "0",   0, 4, 2, 1),
+                Tuple.Create(110, _germanMode ? "," : ".", 2, 4, 1, 1)
+            };
+
+            foreach (var k in keys)
+            {
+                int vk = k.Item1;
+                string lbl = k.Item2;
+                int c = k.Item3;
+                int r = k.Item4;
+                int cs = k.Item5;
+                int rs = k.Item6;
+
+                double x = c * colW;
+                double y = startY + r * (rowH + rowGap);
+                double w = cs * colW - gap;
+                double h = rs * rowH + (rs - 1) * rowGap;
+
+                double baseFz = (lbl.Length >= 3 ? 6.6 : 12.0) * (retroSkin ? 0.96 : 1.02);
+                var tb = new TextBlock
+                {
+                    Text = lbl,
+                    FontFamily = activeKbFont,
+                    FontWeight = FontWeights.Bold,
+                    FontSize = baseFz,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                var dot = new Ellipse
+                {
+                    Width = 3.0,
+                    Height = 3.0,
+                    Fill = Brushes.Transparent,
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    VerticalAlignment = VerticalAlignment.Top,
+                    Margin = new Thickness(0, 1.4, 1.4, 0)
+                };
+
+                var g = new Grid();
+                g.Children.Add(tb);
+                g.Children.Add(dot);
+
+                if (vk == 144)
+                {
+                    _numLockLed = new Ellipse
+                    {
+                        Width = 3.6,
+                        Height = 3.6,
+                        Fill = Brushes.Transparent,
+                        HorizontalAlignment = HorizontalAlignment.Right,
+                        VerticalAlignment = VerticalAlignment.Top,
+                        Margin = new Thickness(0, 1.8, 1.8, 0)
+                    };
+                    g.Children.Add(_numLockLed);
+                    tb.Margin = new Thickness(0, 2.0, 0, 0);
+                }
+
+                var border = new Border
+                {
+                    Width = w,
+                    Height = h,
+                    CornerRadius = new CornerRadius(_legacyKeyboard ? 3.8 : (_dosKeyboard ? 1.8 : 1.6)),
+                    BorderThickness = new Thickness(1),
+                    Child = g
+                };
+
+                if (vk == 144)
+                {
+                    border.Cursor = Cursors.Hand;
+                    border.ToolTip = T("Click to toggle Num Lock", "点击切换 Num Lock", "Klicken für Num-Taste");
+                    border.MouseLeftButtonDown += (s, e) =>
+                    {
+                        e.Handled = true;
+                        ToggleSystemNumLock();
+                    };
+                }
+
+                Canvas.SetLeft(border, x);
+                Canvas.SetTop(border, y);
+                _numpadCanvas.Children.Add(border);
+
+                if (!_numpadKeys.ContainsKey(vk))
+                {
+                    _numpadKeys[vk] = new KeyboardKeyVisual
+                    {
+                        Vk = vk,
+                        Label = lbl,
+                        BaseFontSize = baseFz,
+                        IsModifier = modVks.Contains(vk),
+                        Border = border,
+                        Text = tb,
+                        BindDot = dot
+                    };
+                }
+            }
+
+            _numpadCanvas.Width = totalW;
+            _numpadCanvas.Height = totalH;
+            if (_numpadContainer != null)
+                _numpadContainer.Visibility = (_showKeyboard && _showNumpad) ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private void SelectTheme(string themeId)
@@ -3262,12 +3523,39 @@ namespace KeyHUD
                 _keyboardContainer.Background = new SolidColorBrush(Color.FromArgb(legA, 28, 34, 27));
                 _keyboardContainer.CornerRadius = new CornerRadius(7.5);
                 _keyboardContainer.BorderThickness = new Thickness(1.5);
+                if (_numpadContainer != null)
+                {
+                    _numpadContainer.Background = new SolidColorBrush(Color.FromArgb(legA, 28, 34, 27));
+                    _numpadContainer.CornerRadius = new CornerRadius(7.5);
+                    _numpadContainer.BorderThickness = new Thickness(1.5);
+                }
+            }
+            else if (_dosKeyboard)
+            {
+                byte dosA = opaque ? (byte)255 : (byte)Math.Min(250, Math.Round((_bgAlpha + 0.32) * 255));
+                var dosBg = new SolidColorBrush(Color.FromArgb(dosA, 206, 199, 184));
+                dosBg.Freeze();
+                _keyboardContainer.Background = dosBg;
+                _keyboardContainer.CornerRadius = new CornerRadius(3.2);
+                _keyboardContainer.BorderThickness = new Thickness(1.6);
+                if (_numpadContainer != null)
+                {
+                    _numpadContainer.Background = dosBg;
+                    _numpadContainer.CornerRadius = new CornerRadius(3.2);
+                    _numpadContainer.BorderThickness = new Thickness(1.6);
+                }
             }
             else
             {
                 _keyboardContainer.Background = new SolidColorBrush(Color.FromArgb(kbA, _theme.KbRgb.R, _theme.KbRgb.G, _theme.KbRgb.B));
                 _keyboardContainer.CornerRadius = new CornerRadius(6.0);
                 _keyboardContainer.BorderThickness = new Thickness(1.3);
+                if (_numpadContainer != null)
+                {
+                    _numpadContainer.Background = new SolidColorBrush(Color.FromArgb(kbA, _theme.KbRgb.R, _theme.KbRgb.G, _theme.KbRgb.B));
+                    _numpadContainer.CornerRadius = new CornerRadius(6.0);
+                    _numpadContainer.BorderThickness = new Thickness(1.3);
+                }
             }
             byte pillA = opaque ? (byte)255 : (byte)Math.Min(235, frameA + 25);
             _clockPill.Background = new SolidColorBrush(Color.FromArgb(pillA, _theme.KbRgb.R, _theme.KbRgb.G, _theme.KbRgb.B));
@@ -3392,6 +3680,7 @@ namespace KeyHUD
             if (_autoStartBtn != null) _autoStartBtn.ToolTip = T("Start with Windows", "开机自启动", "Mit Windows starten");
             if (_pinBtn != null) _pinBtn.ToolTip = T("Pin always on top", "窗口始终置顶", "Immer im Vordergrund halten");
             if (_kbToggleBtn != null) UpdateKbToggleVisual();
+            if (_closeBtn != null) _closeBtn.ToolTip = T("Close", "关闭", "Schließen");
             if (_syncBtn != null) _syncBtn.ToolTip = T("Import new audio clips from Downloads / assigned folder", "从下载目录/指定目录一键导入新音效并自动绑定", "Neue Audio-Clips aus Downloads / zugewiesenem Ordner importieren");
             if (_traySideBtn != null) _traySideBtn.ToolTip = T("Key HUD Menu (Audio Settings, Backup, Import, Profiles...)", "Key HUD 菜单（音频设置、导入、备份、窗口居中等）", "Key HUD Menü (Audio, Backup, Import, Position...)");
 
@@ -3403,12 +3692,28 @@ namespace KeyHUD
             if (_countLabel != null) _countLabel.Text = FormatCountHeader();
         }
 
+        private void ApplyAppFontStaticChrome()
+        {
+            if (_titleText != null) _titleText.FontFamily = _appFont;
+            if (_countLabel != null) _countLabel.FontFamily = _appFont;
+            if (_alphaLabel != null) _alphaLabel.FontFamily = _appFont;
+            if (_clockText != null) _clockText.FontFamily = _appFont;
+            if (_assignText != null) _assignText.FontFamily = _appFont;
+            if (_saveText != null) _saveText.FontFamily = _appFont;
+            if (_readmeText != null) _readmeText.FontFamily = _appFont;
+            if (_clickLabel != null) _clickLabel.FontFamily = _appFont;
+            if (_ghostText != null) _ghostText.FontFamily = _appFont;
+            if (_toggleHintText != null) _toggleHintText.FontFamily = _appFont;
+            if (_sliderHoverHint != null) _sliderHoverHint.FontFamily = _appFont;
+        }
+
         private void SetLanguage(string lang)
         {
             if (lang != "zh" && lang != "de") lang = "en";
             _language = lang;
-            _appFont = _chineseMode ? new FontFamily("Microsoft YaHei UI, Segoe UI") : new FontFamily("Montserrat, Microsoft YaHei UI, Segoe UI");
+            _appFont = ResolveAppFont();
             _kbFont = _chineseMode ? new FontFamily("Microsoft YaHei UI, Bahnschrift, Segoe UI") : new FontFamily("Bahnschrift, Microsoft YaHei UI, Segoe UI");
+            ApplyAppFontStaticChrome();
             BuildSquareMiniKeyboard();
             LoadKeybinds();
             ApplyTheme();
@@ -3621,7 +3926,11 @@ namespace KeyHUD
             ApplyBackgroundAlphaOnly();
 
             _rootBorder.BorderBrush = _isGhostLocked ? LightenHex(_theme.FrameBorder, 32, 165) : BrushFromHex(_theme.FrameBorder, 115);
-            _keyboardContainer.BorderBrush = _legacyKeyboard ? BrushFromHex("#658057", 215) : BrushFromHex(_theme.KbBorder, 100);
+            _keyboardContainer.BorderBrush = _legacyKeyboard
+                ? BrushFromHex("#658057", 215)
+                : (_dosKeyboard ? BrushFromHex("#8D8576", 235) : BrushFromHex(_theme.KbBorder, 100));
+            if (_numpadContainer != null)
+                _numpadContainer.BorderBrush = _keyboardContainer.BorderBrush;
             _clockPill.BorderBrush = BrushFromHex(_theme.FrameBorder, 70);
             _clockText.Foreground = BrushFromHex(_theme.MutedFg, 200);
             UpdateClickModeVisual();
@@ -3759,6 +4068,13 @@ namespace KeyHUD
             double topPadX = Math.Max(1.5, sideW - 3.0);
             item.KeycapTopSlot.Padding = new Thickness(topPadX, 0, topPadX, 0);
             item.KeycapDish.Margin = new Thickness(ix0, iy0, sideW, curBot);
+            var dishGrid = item.KeycapDish.Child as UIElement;
+            if (dishGrid != null)
+            {
+                double dw = Math.Max(1.0, (ix1 - ix0) - 1.7);
+                double dh = Math.Max(1.0, (iy1 - iy0) - 1.7);
+                dishGrid.Clip = new RectangleGeometry(new Rect(0, 0, dw, dh), 2.8, 2.8);
+            }
             if (item.BotHoverOverlaySlot != null)
                 item.BotHoverOverlaySlot.Height = curBot;
         }
@@ -3800,39 +4116,114 @@ namespace KeyHUD
 
             if (item.IsPlaying)
             {
-                Color p1 = _theme.PlayGrad1;
-                Color p2 = _theme.PlayGrad2;
-                Color playRim = (Color)ColorConverter.ConvertFromString(_theme.PlayBorder);
+                bool useBlueBar = !_disableProgressBar && !_classicTimerBar;
+                if (!_classicGlassyActive)
+                {
+                    bool lightBase = ColorLuminance(baseCol) > 0.62;
+                    Color flatDish = useBlueBar
+                        ? (lightBase ? MixColor(baseCol, accCol, 0.14, 255) : MixColor(baseCol, darkVoid, 0.28, 255))
+                        : MixColor(baseCol, accCol, 0.44, 255);
+                    Color flatWallTop = useBlueBar
+                        ? MixColor(baseCol, Color.FromRgb(56, 189, 248), 0.22, 255)
+                        : MixColor(baseCol, accCol, 0.28, 255);
+                    Color flatWallBot = MixColor(baseCol, darkVoid, 0.56, 255);
+                    var dishBrush = new SolidColorBrush(flatDish); dishBrush.Freeze();
+                    var wallTopBrush = new SolidColorBrush(flatWallTop); wallTopBrush.Freeze();
+                    var wallBotBrush = new SolidColorBrush(flatWallBot); wallBotBrush.Freeze();
+                    string rimHex = useBlueBar ? "#38BDF8" : accentBorderHex;
 
-                item.Card.Background = BrushFromHex("#04070E", 255);
-                item.Card.BorderBrush = BrushFromHex(_theme.PlayBorder, 255);
-                item.Card.BorderThickness = new Thickness(1.4);
-                item.Card.Opacity = 1.0;
-                item.Card.Effect = new DropShadowEffect { Color = _theme.PlayGlow, BlurRadius = 11, ShadowDepth = 0, Opacity = 0.9 };
+                    item.Card.Background = BrushFromHex("#04070E", 255);
+                    item.Card.BorderBrush = BrushFromHex(rimHex, 255);
+                    item.Card.BorderThickness = new Thickness(1.4);
+                    item.Card.Opacity = 1.0;
+                    item.Card.Effect = null;
 
-                Color topWall1 = MixColor(p1, darkVoid, 0.24, 255);
-                Color topWall2 = MixColor(p2, darkVoid, 0.42, 255);
-                item.KeycapTopWall.Fill = MakeKeycapGrad(topWall1, topWall2, true);
-                item.KeycapLeftWall.Fill = MakeKeycapGrad(MixColor(p1, darkVoid, 0.34, 255), MixColor(p2, darkVoid, 0.50, 255), false);
-                item.KeycapRightWall.Fill = MakeKeycapGrad(MixColor(p2, darkVoid, 0.54, 255), MixColor(p2, darkVoid, 0.74, 255), false);
-                item.KeycapBotWall.Fill = MakeKeycapGrad(MixColor(p2, darkVoid, 0.56, 255), MixColor(p2, darkVoid, 0.80, 255), true);
+                    item.KeycapTopWall.Fill = wallTopBrush;
+                    item.KeycapLeftWall.Fill = wallTopBrush;
+                    item.KeycapRightWall.Fill = wallBotBrush;
+                    item.KeycapBotWall.Fill = wallBotBrush;
 
-                item.KeycapDish.Background = MakeKeycapGrad(MixColor(p1, p2, 0.15, 255), MixColor(p2, p1, 0.10, 255), true);
-                item.KeycapDish.BorderBrush = BrushFromHex(_theme.PlayBorder, 225);
+                    item.KeycapDish.Background = dishBrush;
+                    item.KeycapDish.BorderBrush = BrushFromHex(rimHex, 235);
 
-                var mHi = new SolidColorBrush(Color.FromArgb(145, playRim.R, playRim.G, playRim.B)); mHi.Freeze();
-                var mDk = new SolidColorBrush(Color.FromArgb(120, 4, 7, 14)); mDk.Freeze();
-                item.KeycapMiterTL.Stroke = mHi;
-                item.KeycapMiterTR.Stroke = mDk;
-                item.KeycapMiterBL.Stroke = mDk;
-                item.KeycapMiterBR.Stroke = mDk;
-                item.KeycapSpecLine.Stroke = new SolidColorBrush(Color.FromArgb(205, 255, 255, 255));
+                    Color rimCol = (Color)ColorConverter.ConvertFromString(rimHex);
+                    var mHi = new SolidColorBrush(Color.FromArgb(120, rimCol.R, rimCol.G, rimCol.B)); mHi.Freeze();
+                    var mDk = new SolidColorBrush(Color.FromArgb(140, 4, 7, 14)); mDk.Freeze();
+                    item.KeycapMiterTL.Stroke = mHi;
+                    item.KeycapMiterTR.Stroke = mDk;
+                    item.KeycapMiterBL.Stroke = mDk;
+                    item.KeycapMiterBR.Stroke = mDk;
+                    item.KeycapSpecLine.Stroke = new SolidColorBrush(Color.FromArgb(140, 255, 255, 255));
 
-                item.KeyText.Foreground = ColorLuminance(topWall1) > 0.55 ? BrushFromHex(_theme.PlayNameFg) : Brushes.White;
-                item.NameText.Foreground = BrushFromHex(_theme.PlayNameFg);
-                item.NameText.FontWeight = FontWeights.Bold;
-                item.ProgressFill.Background = BrushFromHex(_theme.PlayBorder, 250);
-                item.ProgressFill.Visibility = Visibility.Visible;
+                    item.KeyText.Foreground = lightBase ? BrushFromHex("#0F172A") : Brushes.White;
+                    item.NameText.Foreground = lightBase ? BrushFromHex("#0F172A") : Brushes.White;
+                    item.NameText.FontWeight = FontWeights.Bold;
+                }
+                else
+                {
+                    Color p1 = _theme.PlayGrad1;
+                    Color p2 = _theme.PlayGrad2;
+                    Color playRim = (Color)ColorConverter.ConvertFromString(_theme.PlayBorder);
+
+                    item.Card.Background = BrushFromHex("#04070E", 255);
+                    item.Card.BorderBrush = BrushFromHex(_theme.PlayBorder, 255);
+                    item.Card.BorderThickness = new Thickness(1.4);
+                    item.Card.Opacity = 1.0;
+                    item.Card.Effect = new DropShadowEffect { Color = _theme.PlayGlow, BlurRadius = 11, ShadowDepth = 0, Opacity = 0.9 };
+
+                    Color topWall1 = MixColor(p1, darkVoid, 0.24, 255);
+                    Color topWall2 = MixColor(p2, darkVoid, 0.42, 255);
+                    item.KeycapTopWall.Fill = MakeKeycapGrad(topWall1, topWall2, true);
+                    item.KeycapLeftWall.Fill = MakeKeycapGrad(MixColor(p1, darkVoid, 0.34, 255), MixColor(p2, darkVoid, 0.50, 255), false);
+                    item.KeycapRightWall.Fill = MakeKeycapGrad(MixColor(p2, darkVoid, 0.54, 255), MixColor(p2, darkVoid, 0.74, 255), false);
+                    item.KeycapBotWall.Fill = MakeKeycapGrad(MixColor(p2, darkVoid, 0.56, 255), MixColor(p2, darkVoid, 0.80, 255), true);
+
+                    item.KeycapDish.Background = MakeKeycapGrad(MixColor(p1, p2, 0.15, 255), MixColor(p2, p1, 0.10, 255), true);
+                    item.KeycapDish.BorderBrush = BrushFromHex(_theme.PlayBorder, 225);
+
+                    var mHi = new SolidColorBrush(Color.FromArgb(145, playRim.R, playRim.G, playRim.B)); mHi.Freeze();
+                    var mDk = new SolidColorBrush(Color.FromArgb(120, 4, 7, 14)); mDk.Freeze();
+                    item.KeycapMiterTL.Stroke = mHi;
+                    item.KeycapMiterTR.Stroke = mDk;
+                    item.KeycapMiterBL.Stroke = mDk;
+                    item.KeycapMiterBR.Stroke = mDk;
+                    item.KeycapSpecLine.Stroke = new SolidColorBrush(Color.FromArgb(205, 255, 255, 255));
+
+                    item.KeyText.Foreground = ColorLuminance(topWall1) > 0.55 ? BrushFromHex(_theme.PlayNameFg) : Brushes.White;
+                    item.NameText.Foreground = BrushFromHex(_theme.PlayNameFg);
+                    item.NameText.FontWeight = FontWeights.Bold;
+                }
+
+                if (_disableProgressBar)
+                {
+                    item.ProgressFill.Visibility = Visibility.Collapsed;
+                    item.ProgressFill.Width = 0;
+                }
+                else if (_classicTimerBar)
+                {
+                    item.ProgressFill.VerticalAlignment = VerticalAlignment.Bottom;
+                    item.ProgressFill.Height = 2.4;
+                    item.ProgressFill.Margin = new Thickness(0);
+                    item.ProgressFill.CornerRadius = new CornerRadius(1.0);
+                    item.ProgressFill.BorderThickness = new Thickness(0);
+                    item.ProgressFill.BorderBrush = null;
+                    item.ProgressFill.Background = _classicGlassyActive
+                        ? BrushFromHex(_theme.PlayBorder, 250)
+                        : BrushFromHex(accentBorderHex, 250);
+                    item.ProgressFill.Visibility = Visibility.Visible;
+                }
+                else
+                {
+                    // Clean flat light-blue sliding fill bar across the entire pressed keycap face
+                    item.ProgressFill.VerticalAlignment = VerticalAlignment.Stretch;
+                    item.ProgressFill.Height = double.NaN;
+                    item.ProgressFill.Margin = new Thickness(0);
+                    item.ProgressFill.CornerRadius = new CornerRadius(2.4, 0, 0, 2.4);
+                    item.ProgressFill.Background = BrushFromHex("#38BDF8", 168);
+                    item.ProgressFill.BorderBrush = BrushFromHex("#7DD3FC", 245);
+                    item.ProgressFill.BorderThickness = new Thickness(0, 0, 2.0, 0);
+                    item.ProgressFill.Visibility = Visibility.Visible;
+                }
                 if (item.BotHoverOverlaySlot != null) item.BotHoverOverlaySlot.Visibility = Visibility.Collapsed;
             }
             else
@@ -3842,33 +4233,43 @@ namespace KeyHUD
                 bool showBotOverlay = !_hideHoverKeyOverlay && item.IsHovered && !peekHidden && !string.IsNullOrEmpty(item.ExpandedHoverKey);
                 Color tintedBase = MixColor(baseCol, accCol, 0.08, wallA);
 
+                Color hoverRimCol = MixColor(accCol, Colors.White, 0.56, opaque ? (byte)255 : (byte)235);
+                var hoverRimBr = new SolidColorBrush(hoverRimCol); hoverRimBr.Freeze();
                 item.Card.Background = BrushFromHex("#04070E", opaque ? (byte)255 : (byte)230);
                 item.Card.BorderBrush = hovered
-                    ? BrushFromHex("#F8FAFC", opaque ? (byte)255 : (byte)235)
+                    ? hoverRimBr
                     : new SolidColorBrush(Color.FromArgb(opaque ? (byte)255 : (byte)225, 4, 8, 16));
                 item.Card.BorderThickness = new Thickness(hovered ? 1.2 : 1.0);
                 item.Card.Effect = null;
 
-                Color top1 = MixColor(tintedBase, lightHi, hovered ? 0.14 : 0.08, wallA);
-                Color top2 = MixColor(tintedBase, darkVoid, hovered ? 0.08 : 0.22, wallA);
+                Color top1 = hovered ? MixColor(tintedBase, accCol, 0.12, wallA) : MixColor(tintedBase, lightHi, 0.08, wallA);
+                Color top2 = MixColor(tintedBase, darkVoid, hovered ? 0.14 : 0.22, wallA);
                 Color left1 = MixColor(tintedBase, lightHi, 0.11, wallA);
                 Color left2 = MixColor(tintedBase, darkVoid, 0.10, wallA);
                 Color right1 = MixColor(tintedBase, darkVoid, 0.30, wallA);
                 Color right2 = MixColor(tintedBase, darkVoid, 0.56, wallA);
                 Color bot1 = MixColor(tintedBase, darkVoid, 0.42, wallA);
                 Color bot2 = MixColor(tintedBase, darkVoid, 0.72, wallA);
-                Color dish1 = hovered ? MixColor(tintedBase, lightHi, 0.14, wallA) : MixColor(tintedBase, darkVoid, 0.08, wallA);
-                Color dish2 = hovered ? MixColor(tintedBase, lightHi, 0.23, wallA) : MixColor(tintedBase, lightHi, 0.07, wallA);
+                Color dish1 = MixColor(tintedBase, darkVoid, 0.08, wallA);
+                Color dish2 = MixColor(tintedBase, lightHi, 0.07, wallA);
 
                 item.KeycapTopWall.Fill = MakeKeycapGrad(top1, top2, true);
                 item.KeycapLeftWall.Fill = MakeKeycapGrad(left1, left2, false);
                 item.KeycapRightWall.Fill = MakeKeycapGrad(right1, right2, false);
                 item.KeycapBotWall.Fill = MakeKeycapGrad(bot1, bot2, true);
 
-                item.KeycapDish.Background = MakeKeycapGrad(dish1, dish2, true);
-                item.KeycapDish.BorderBrush = hovered
-                    ? BrushFromHex("#E2E8F0", 190)
-                    : new SolidColorBrush(Color.FromArgb(95, accCol.R, accCol.G, accCol.B));
+                if (hovered)
+                {
+                    var flatHoverDish = new SolidColorBrush(MixColor(tintedBase, accCol, 0.14, wallA));
+                    flatHoverDish.Freeze();
+                    item.KeycapDish.Background = flatHoverDish;
+                    item.KeycapDish.BorderBrush = new SolidColorBrush(Color.FromArgb(135, accCol.R, accCol.G, accCol.B));
+                }
+                else
+                {
+                    item.KeycapDish.Background = MakeKeycapGrad(dish1, dish2, true);
+                    item.KeycapDish.BorderBrush = new SolidColorBrush(Color.FromArgb(95, accCol.R, accCol.G, accCol.B));
+                }
 
                 var mHi = new SolidColorBrush(Color.FromArgb(85, lightHi.R, lightHi.G, lightHi.B)); mHi.Freeze();
                 var mDk = new SolidColorBrush(Color.FromArgb(165, 2, 6, 23)); mDk.Freeze();
@@ -3876,7 +4277,9 @@ namespace KeyHUD
                 item.KeycapMiterTR.Stroke = mDk;
                 item.KeycapMiterBL.Stroke = mDk;
                 item.KeycapMiterBR.Stroke = mDk;
-                item.KeycapSpecLine.Stroke = new SolidColorBrush(Color.FromArgb(hovered ? (byte)165 : (byte)110, lightHi.R, lightHi.G, lightHi.B));
+                item.KeycapSpecLine.Stroke = hovered
+                    ? new SolidColorBrush(Color.FromArgb(145, hoverRimCol.R, hoverRimCol.G, hoverRimCol.B))
+                    : new SolidColorBrush(Color.FromArgb(110, lightHi.R, lightHi.G, lightHi.B));
 
                 Color crispMacroCol = MixColor(macroIdleCol, Colors.White, 0.48, 255);
                 var mBr = new SolidColorBrush(crispMacroCol); mBr.Freeze();
@@ -3905,15 +4308,85 @@ namespace KeyHUD
             }
             if (item.IsPlaying)
             {
-                item.Card.Background = GradBrush(_theme.PlayGrad1, _theme.PlayGrad2, 35.0);
-                item.Card.BorderBrush = BrushFromHex(_theme.PlayBorder);
-                item.Card.Opacity = 1.0;
-                item.Card.Effect = new DropShadowEffect { Color = _theme.PlayGlow, BlurRadius = 11, ShadowDepth = 0, Opacity = 0.9 };
-                item.KeyBadge.Background = BrushFromHex(_theme.PlayBadgeBg, 235);
-                item.KeyText.Foreground = BrushFromHex(_theme.PlayBadgeFg);
-                item.NameText.Foreground = BrushFromHex(_theme.PlayNameFg);
-                item.NameText.FontWeight = FontWeights.Bold;
-                item.ProgressFill.Visibility = Visibility.Visible;
+                bool useBlueBar = !_disableProgressBar && !_classicTimerBar;
+                if (!_classicGlassyActive)
+                {
+                    bool opaque = IsOpaqueTheme();
+                    string bgHex, bdHex, badgeBgHex, badgeFgHex;
+                    if (item.ModifierGroup == "CTRL")
+                    {
+                        bgHex = _theme.CtrlCardBg; bdHex = _theme.CtrlBorder;
+                        badgeBgHex = _theme.CtrlBadgeBg; badgeFgHex = _theme.CtrlBadgeFg;
+                    }
+                    else if (item.ModifierGroup == "SHIFT")
+                    {
+                        bgHex = _theme.ShiftCardBg; bdHex = _theme.ShiftBorder;
+                        badgeBgHex = _theme.ShiftBadgeBg; badgeFgHex = _theme.ShiftBadgeFg;
+                    }
+                    else
+                    {
+                        bgHex = _theme.OtherCardBg; bdHex = _theme.OtherBorder;
+                        badgeBgHex = _theme.OtherBadgeBg; badgeFgHex = _theme.OtherBadgeFg;
+                    }
+                    Color baseC = (Color)ColorConverter.ConvertFromString(bgHex);
+                    Color accC = (Color)ColorConverter.ConvertFromString(bdHex);
+                    bool lightBase = ColorLuminance(baseC) > 0.62;
+                    Color darkPressed = Color.FromRgb(6, 11, 22);
+                    Color fillC = useBlueBar
+                        ? (lightBase ? MixColor(baseC, accC, 0.14, 255) : MixColor(baseC, darkPressed, 0.24, opaque ? (byte)255 : (byte)235))
+                        : MixColor(baseC, accC, 0.46, opaque ? (byte)255 : (byte)235);
+                    var flatFill = new SolidColorBrush(fillC);
+                    flatFill.Freeze();
+
+                    item.Card.Background = flatFill;
+                    item.Card.BorderBrush = BrushFromHex(useBlueBar ? "#38BDF8" : bdHex, 255);
+                    item.Card.Opacity = 1.0;
+                    item.Card.Effect = null;
+                    item.KeyBadge.Background = BrushFromHex(badgeBgHex, 240);
+                    item.KeyText.Foreground = BrushFromHex(badgeFgHex);
+                    item.NameText.Foreground = lightBase ? BrushFromHex("#0F172A") : Brushes.White;
+                    item.NameText.FontWeight = FontWeights.Bold;
+                }
+                else
+                {
+                    item.Card.Background = GradBrush(_theme.PlayGrad1, _theme.PlayGrad2, 35.0);
+                    item.Card.BorderBrush = BrushFromHex(_theme.PlayBorder);
+                    item.Card.Opacity = 1.0;
+                    item.Card.Effect = new DropShadowEffect { Color = _theme.PlayGlow, BlurRadius = 11, ShadowDepth = 0, Opacity = 0.9 };
+                    item.KeyBadge.Background = BrushFromHex(_theme.PlayBadgeBg, 235);
+                    item.KeyText.Foreground = BrushFromHex(_theme.PlayBadgeFg);
+                    item.NameText.Foreground = BrushFromHex(_theme.PlayNameFg);
+                    item.NameText.FontWeight = FontWeights.Bold;
+                }
+
+                if (_disableProgressBar)
+                {
+                    item.ProgressFill.Visibility = Visibility.Collapsed;
+                    item.ProgressFill.Width = 0;
+                }
+                else if (_classicTimerBar)
+                {
+                    item.ProgressFill.VerticalAlignment = VerticalAlignment.Bottom;
+                    item.ProgressFill.Height = 2.0;
+                    item.ProgressFill.Margin = new Thickness(0);
+                    item.ProgressFill.CornerRadius = new CornerRadius(1.0);
+                    item.ProgressFill.BorderThickness = new Thickness(0);
+                    item.ProgressFill.BorderBrush = null;
+                    item.ProgressFill.Background = BrushFromHex("#FFFFFF", 205);
+                    item.ProgressFill.Visibility = Visibility.Visible;
+                }
+                else
+                {
+                    // Clean flat light-blue sliding fill bar across the entire playing tile
+                    item.ProgressFill.VerticalAlignment = VerticalAlignment.Stretch;
+                    item.ProgressFill.Height = double.NaN;
+                    item.ProgressFill.Margin = new Thickness(0);
+                    item.ProgressFill.CornerRadius = new CornerRadius(4.0, 0, 0, 4.0);
+                    item.ProgressFill.Background = BrushFromHex("#38BDF8", 160);
+                    item.ProgressFill.BorderBrush = BrushFromHex("#7DD3FC", 245);
+                    item.ProgressFill.BorderThickness = new Thickness(0, 0, 2.0, 0);
+                    item.ProgressFill.Visibility = Visibility.Visible;
+                }
                 if (item.BotHoverOverlaySlot != null) item.BotHoverOverlaySlot.Visibility = Visibility.Collapsed;
             }
             else
@@ -3950,8 +4423,11 @@ namespace KeyHUD
 
                 if (_clickToPlay && item.IsHovered)
                 {
+                    Color bdCol = (Color)ColorConverter.ConvertFromString(cardBorderHex);
+                    var lightKeyRim = new SolidColorBrush(MixColor(bdCol, Colors.White, 0.56, opaque ? (byte)255 : (byte)240));
+                    lightKeyRim.Freeze();
                     item.Card.Background = LightenHex(cardBgHex, 28, opaque ? (byte)255 : (byte)205);
-                    item.Card.BorderBrush = BrushFromHex("#FFFFFF", opaque ? (byte)255 : (byte)240);
+                    item.Card.BorderBrush = lightKeyRim;
                 }
                 else
                 {
@@ -4178,6 +4654,7 @@ namespace KeyHUD
             _hoveredComboVks.Clear();
             _hoveredComboGroup = "";
             foreach (var kv in _kbKeys.Values) { kv.HasCtrlBind = false; kv.HasShiftBind = false; }
+            foreach (var kv in _numpadKeys.Values) { kv.HasCtrlBind = false; kv.HasShiftBind = false; }
 
             if (_board == null) _board = SoundboardLibrary.LoadOrMigrate();
 
@@ -4228,6 +4705,11 @@ namespace KeyHUD
 
                         KeyboardKeyVisual kvis;
                         if (_kbKeys.TryGetValue(item.PrimaryVk, out kvis))
+                        {
+                            if (item.ModifierGroup == "CTRL") kvis.HasCtrlBind = true;
+                            else if (item.ModifierGroup == "SHIFT") kvis.HasShiftBind = true;
+                        }
+                        if (_numpadKeys.TryGetValue(item.PrimaryVk, out kvis))
                         {
                             if (item.ModifierGroup == "CTRL") kvis.HasCtrlBind = true;
                             else if (item.ModifierGroup == "SHIFT") kvis.HasShiftBind = true;
@@ -4840,13 +5322,16 @@ namespace KeyHUD
 
             item.ProgressFill = new Border
             {
-                Height = _physicalKeycaps ? 2.4 : 2.0,
+                Height = _classicTimerBar ? (_physicalKeycaps ? 2.4 : 2.0) : double.NaN,
                 Width = 0,
-                CornerRadius = new CornerRadius(_physicalKeycaps ? 1.2 : 1.0),
-                Background = BrushFromHex("#FFFFFF", 205),
+                CornerRadius = new CornerRadius(_classicTimerBar ? 1.0 : (_physicalKeycaps ? 2.4 : 4.0), 0, 0, _classicTimerBar ? 1.0 : (_physicalKeycaps ? 2.4 : 4.0)),
+                Background = _classicTimerBar ? BrushFromHex("#FFFFFF", 205) : BrushFromHex("#38BDF8", 162),
+                BorderBrush = _classicTimerBar ? null : BrushFromHex("#7DD3FC", 245),
+                BorderThickness = _classicTimerBar ? new Thickness(0) : new Thickness(0, 0, 2.0, 0),
                 HorizontalAlignment = HorizontalAlignment.Left,
-                VerticalAlignment = VerticalAlignment.Bottom,
-                Margin = _physicalKeycaps ? new Thickness(4.0, 0, 4.0, 2.0) : new Thickness(0),
+                VerticalAlignment = _classicTimerBar ? VerticalAlignment.Bottom : VerticalAlignment.Stretch,
+                Margin = new Thickness(0),
+                IsHitTestVisible = false,
                 Visibility = Visibility.Collapsed
             };
 
@@ -4936,12 +5421,18 @@ namespace KeyHUD
                 }
                 dishSp.Children.Add(item.NameText);
 
+                dishSp.Margin = new Thickness(2.0, 1.5, 2.0, 1.5);
+                var dishGrid = new Grid { ClipToBounds = true };
+                dishGrid.Children.Add(item.ProgressFill);
+                dishGrid.Children.Add(dishSp);
+
                 item.KeycapDish = new Border
                 {
                     CornerRadius = new CornerRadius(3.5),
                     BorderThickness = new Thickness(0.85),
-                    Padding = new Thickness(2.0, 1.5, 2.0, 1.5),
-                    Child = dishSp
+                    Padding = new Thickness(0),
+                    ClipToBounds = true,
+                    Child = dishGrid
                 };
 
                 innerGrid = new Grid();
@@ -4950,7 +5441,6 @@ namespace KeyHUD
                 innerGrid.Children.Add(item.KeycapTopSlot);
                 innerGrid.Children.Add(item.KeycapDish);
                 if (item.BotHoverOverlaySlot != null) innerGrid.Children.Add(item.BotHoverOverlaySlot);
-                innerGrid.Children.Add(item.ProgressFill);
 
                 var capForLayout = item;
                 innerGrid.SizeChanged += (s, e) => LayoutPhysicalKeycapGeometry(capForLayout);
@@ -5019,7 +5509,14 @@ namespace KeyHUD
                     VerticalAlignment = VerticalAlignment.Center
                 };
 
-                innerGrid = new Grid();
+                innerGrid = new Grid { ClipToBounds = true };
+                innerGrid.Children.Add(item.ProgressFill);
+                var innerClipRef = innerGrid;
+                innerGrid.SizeChanged += (s, e) =>
+                {
+                    if (innerClipRef.ActualWidth > 2 && innerClipRef.ActualHeight > 2)
+                        innerClipRef.Clip = new RectangleGeometry(new Rect(0, 0, innerClipRef.ActualWidth, innerClipRef.ActualHeight), 4.2, 4.2);
+                };
                 if (_compactLayeredTiles)
                 {
                     // Compact hover-flip chip: clean [key + icon] at rest; flips smoothly to crisp sound name on hover or playback!
@@ -5045,7 +5542,6 @@ namespace KeyHUD
                 }
                 if (item.BotHoverOverlaySlot != null && !_compactLayeredTiles)
                     innerGrid.Children.Add(item.BotHoverOverlaySlot);
-                innerGrid.Children.Add(item.ProgressFill);
             }
 
             item.Card = new Border
@@ -6990,11 +7486,23 @@ namespace KeyHUD
             secretRow.Children.Add(secretBtn);
             body.Children.Add(secretRow);
 
-            // Secret Legacy / Oldschool Motorola Talkabout T900 Pager Keyboard checkbox right inside ReadMe.MD!
-            addSec(T("SECRET LEGACY KEYBOARD", "经典怀旧传呼机键盘", "GEHEIME RETRO-TASTATUR"),
-                T("Prefer a nostalgic late-90s pocket communicator vibe? Check the subtle box below to swap the mini keyboard into classic Motorola Talkabout T900 two-way pager mode (olive monochrome LCD top bar & chunky rounded pager keys).",
-                  "喜欢 90 年代末复古电子手感？勾选下方开关即可把迷你键盘切换为经典摩托罗拉 T900 双向传呼机风格（橄榄绿单色液晶条 + 圆润复古按键）。",
-                  "Lust auf späten 90er-Pager-Vibe? Aktiviere die Box unten, um die Mini-Tastatur in den klassischen Motorola Talkabout T900 2-Wege-Pager-Modus umzuschalten (olivgrüne LCD-Leiste & abgerundete Pager-Tasten)."));
+            // Secret Legacy / Oldschool Keyboards (Motorola Talkabout T900 Pager OR 90s DOS / IBM Beige) right inside ReadMe.MD!
+            addSec(T("SECRET RETRO KEYBOARDS", "经典怀旧键盘皮肤", "GEHEIME RETRO-TASTATUREN"),
+                T("Prefer a nostalgic 90s vibe? Pick either classic Motorola Talkabout T900 two-way pager mode (olive monochrome LCD & rounded pager keys) or 90s DOS / IBM Model M putty-beige mode (works with the separate Numpad & German/Chinese layouts too!).",
+                  "喜欢 90 年代复古硬件手感？可在经典摩托罗拉 T900 橄榄绿双向传呼机，或 90 年代 DOS / IBM 米白机械键盘之间切换（同时适配侧边小键盘与中/德布局）。",
+                  "Lust auf echten 90er-Vibe? Wähle zwischen dem klassischen Motorola Talkabout T900 Pager (olivgrüne LCD-Leiste) oder der 90er DOS / IBM-Beige-Tastatur (inkl. passendem Ziffernblock & DE/ZH-Layout)."));
+
+            var dosCheckMark = new TextBlock
+            {
+                Text = "✓",
+                FontFamily = _appFont,
+                FontSize = 7.5,
+                FontWeight = FontWeights.Bold,
+                Foreground = BrushFromHex(_theme.MutedFg, 225),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Visibility = _dosKeyboard ? Visibility.Visible : Visibility.Collapsed
+            };
 
             var legacyRow = new StackPanel
             {
@@ -7029,7 +7537,7 @@ namespace KeyHUD
             };
             var legLabel = new TextBlock
             {
-                Text = T("Oldschool / Legacy Keyboard (Moto T900 Pager)", "复古传呼机键盘（Moto T900 风格）", "Retro-/Oldschool-Tastatur (Moto T900 Pager)"),
+                Text = T("Oldschool / Legacy Keyboard (Moto T900 Pager)", "复古传呼机键盘（Moto T900 风格）", "Retro-Tastatur (Moto T900 Pager)"),
                 FontFamily = _appFont,
                 FontSize = 8.0,
                 Foreground = BrushFromHex(_theme.MutedFg, 195),
@@ -7041,13 +7549,118 @@ namespace KeyHUD
             {
                 e.Handled = true;
                 _legacyKeyboard = !_legacyKeyboard;
+                if (_legacyKeyboard) _dosKeyboard = false;
                 legCheckMark.Visibility = _legacyKeyboard ? Visibility.Visible : Visibility.Collapsed;
+                dosCheckMark.Visibility = _dosKeyboard ? Visibility.Visible : Visibility.Collapsed;
                 BuildSquareMiniKeyboard();
                 LoadKeybinds();
                 ApplyTheme();
                 SaveUiState();
             };
             body.Children.Add(legacyRow);
+
+            var dosRow = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 3, 0, 2),
+                Cursor = Cursors.Hand
+            };
+            var dosCheckBox = new Border
+            {
+                Width = 10.5,
+                Height = 10.5,
+                CornerRadius = new CornerRadius(2),
+                BorderThickness = new Thickness(1),
+                BorderBrush = BrushFromHex(_theme.MutedFg, 160),
+                Background = Brushes.Transparent,
+                Margin = new Thickness(0, 0, 5, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = dosCheckMark
+            };
+            var dosLabel = new TextBlock
+            {
+                Text = T("90s DOS / IBM Beige Keyboard (Model M style)", "90 年代 DOS / IBM 米白经典键盘", "90er DOS / IBM-Beige-Tastatur (Model-M-Stil)"),
+                FontFamily = _appFont,
+                FontSize = 8.0,
+                Foreground = BrushFromHex(_theme.MutedFg, 195),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            dosRow.Children.Add(dosCheckBox);
+            dosRow.Children.Add(dosLabel);
+            dosRow.MouseLeftButtonDown += (s, e) =>
+            {
+                e.Handled = true;
+                _dosKeyboard = !_dosKeyboard;
+                if (_dosKeyboard) _legacyKeyboard = false;
+                dosCheckMark.Visibility = _dosKeyboard ? Visibility.Visible : Visibility.Collapsed;
+                legCheckMark.Visibility = _legacyKeyboard ? Visibility.Visible : Visibility.Collapsed;
+                BuildSquareMiniKeyboard();
+                LoadKeybinds();
+                ApplyTheme();
+                SaveUiState();
+            };
+            body.Children.Add(dosRow);
+
+            // Secret separate side Numpad with live Num Lock toggle (works beside every keyboard layout!)
+            addSec(T("SECRET SIDE NUMPAD", "独立侧边数字小键盘", "SEPARATER ZIFFERNBLOCK"),
+                T("Want a dedicated Numpad with a live clickable Num Lock toggle sitting directly beside your mini keyboard as its own separate cut pad? Check below to turn it on for every keyboard style (including Moto T900 & German/Chinese layouts — saved between sessions).",
+                  "想在迷你键盘右侧添加一个带实时可点击 Num Lock 开关的独立数字小键盘？勾选下方开关即可适配所有键盘样式（含 Moto T900 与中/德布局，跨会话保存）。",
+                  "Möchtest du einen eigenen Ziffernblock mit klickbarer Num-Taste direkt als separates Pad neben jeder Tastatur (inkl. Moto T900 & DE/ZH)? Unten aktivieren (wird gespeichert)."));
+
+            var numpadRow = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 4, 0, 2),
+                Cursor = Cursors.Hand
+            };
+            var npCheckMark = new TextBlock
+            {
+                Text = "✓",
+                FontFamily = _appFont,
+                FontSize = 7.5,
+                FontWeight = FontWeights.Bold,
+                Foreground = BrushFromHex(_theme.MutedFg, 225),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Visibility = _showNumpad ? Visibility.Visible : Visibility.Collapsed
+            };
+            var npCheckBox = new Border
+            {
+                Width = 10.5,
+                Height = 10.5,
+                CornerRadius = new CornerRadius(2),
+                BorderThickness = new Thickness(1),
+                BorderBrush = BrushFromHex(_theme.MutedFg, 160),
+                Background = Brushes.Transparent,
+                Margin = new Thickness(0, 0, 5, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = npCheckMark
+            };
+            var npLabel = new TextBlock
+            {
+                Text = T("Show separate side Numpad (with Num Lock toggle)", "显示独立侧边数字小键盘（含 Num Lock 开关）", "Separaten Ziffernblock anzeigen (mit Num-Taste)"),
+                FontFamily = _appFont,
+                FontSize = 8.0,
+                Foreground = BrushFromHex(_theme.MutedFg, 195),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            numpadRow.Children.Add(npCheckBox);
+            numpadRow.Children.Add(npLabel);
+            numpadRow.MouseLeftButtonDown += (s, e) =>
+            {
+                e.Handled = true;
+                _showNumpad = !_showNumpad;
+                npCheckMark.Visibility = _showNumpad ? Visibility.Visible : Visibility.Collapsed;
+                BuildSeparateNumpad();
+                LoadKeybinds();
+                ApplyTheme();
+                SaveUiState();
+            };
+            body.Children.Add(numpadRow);
 
             // Toggleable colored bind dots on the mini keyboard (off by default — hover highlights combo keys instead!)
             addSec(T("MINI KEYBOARD DOTS", "迷你键盘快捷键圆点", "MINI-TASTATUR-PUNKTE"),
@@ -7105,6 +7718,57 @@ namespace KeyHUD
                 SaveUiState();
             };
             body.Children.Add(kbDotsRow);
+
+            var fullGlowRow = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 3, 0, 2),
+                Cursor = Cursors.Hand
+            };
+            var fgCheckMark = new TextBlock
+            {
+                Text = "✓",
+                FontFamily = _appFont,
+                FontSize = 7.5,
+                FontWeight = FontWeights.Bold,
+                Foreground = BrushFromHex(_theme.MutedFg, 225),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Visibility = _fullGlowKeyboard ? Visibility.Visible : Visibility.Collapsed
+            };
+            var fgCheckBox = new Border
+            {
+                Width = 10.5,
+                Height = 10.5,
+                CornerRadius = new CornerRadius(2),
+                BorderThickness = new Thickness(1),
+                BorderBrush = BrushFromHex(_theme.MutedFg, 160),
+                Background = Brushes.Transparent,
+                Margin = new Thickness(0, 0, 5, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = fgCheckMark
+            };
+            var fgLabel = new TextBlock
+            {
+                Text = T("Streamer / Full-Glow Keyboard (solid neon presses & Ctrl/Shift hover colors)", "主播霓虹全亮键盘（按键全填充发光 + Ctrl/Shift 专属悬停色）", "Streamer-/Full-Glow-Tastatur (Neon-Tastendruck & Strg/Umschalt-Farben)"),
+                FontFamily = _appFont,
+                FontSize = 8.0,
+                Foreground = BrushFromHex(_theme.MutedFg, 195),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            fullGlowRow.Children.Add(fgCheckBox);
+            fullGlowRow.Children.Add(fgLabel);
+            fullGlowRow.MouseLeftButtonDown += (s, e) =>
+            {
+                e.Handled = true;
+                _fullGlowKeyboard = !_fullGlowKeyboard;
+                fgCheckMark.Visibility = _fullGlowKeyboard ? Visibility.Visible : Visibility.Collapsed;
+                RefreshKeyboard();
+                SaveUiState();
+            };
+            body.Children.Add(fullGlowRow);
 
             // Option to hide Ghost Lock button when unlocked (re-appears with macro when Ghost Lock is active!)
             addSec(T("HIDE GHOST LOCK BUTTON", "隐藏幽灵锁定按钮", "GHOST-SPERRE-BUTTON AUSBLENDEN"),
@@ -7284,6 +7948,140 @@ namespace KeyHUD
                 SaveUiState();
             };
             body.Children.Add(keycapRow);
+
+            // Playback timer-bar & active key color toggles inside ReadMe.MD
+            addSec(T("PLAYBACK BAR & ACTIVE KEY STYLE", "播放进度条与按键高亮样式", "FORTSCHRITTSBALKEN & AKTIVE TASTEN"),
+                T("By default, playing sounds show a flat pressed-key color and a flat light-blue sliding timer bar. Use the toggles below to hide the timer bar completely or switch back to the classic white/theme timer bar or classic yellow glassy glow (all saved between sessions).",
+                  "默认情况下，播放音效时显示纯色按压高亮与扁平浅蓝滑动进度条。可在下方勾选完全隐藏进度条，或切回经典白色/主题进度条与经典黄色玻璃发光高亮（全部跨会话保存）。",
+                  "Standardmäßig zeigen laufende Sounds eine flache gedrückte Tastenfarbe und einen flachen hellblauen Schiebe-Balken. Unten kannst du den Balken ausblenden oder zurück zum klassischen weißen Balken bzw. gelben Glaseffekt wechseln (wird gespeichert)."));
+
+            Action<string, Func<bool>, Action> addPlaybackToggle = (labelTxt, getter, onToggle) =>
+            {
+                var row = new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    HorizontalAlignment = HorizontalAlignment.Left,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(0, 4, 0, 2),
+                    Cursor = Cursors.Hand
+                };
+                var mark = new TextBlock
+                {
+                    Text = "✓",
+                    FontFamily = _appFont,
+                    FontSize = 7.5,
+                    FontWeight = FontWeights.Bold,
+                    Foreground = BrushFromHex(_theme.MutedFg, 225),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Visibility = getter() ? Visibility.Visible : Visibility.Collapsed
+                };
+                var box = new Border
+                {
+                    Width = 10.5,
+                    Height = 10.5,
+                    CornerRadius = new CornerRadius(2),
+                    BorderThickness = new Thickness(1),
+                    BorderBrush = BrushFromHex(_theme.MutedFg, 160),
+                    Background = Brushes.Transparent,
+                    Margin = new Thickness(0, 0, 5, 0),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Child = mark
+                };
+                var lbl = new TextBlock
+                {
+                    Text = labelTxt,
+                    FontFamily = _appFont,
+                    FontSize = 8.0,
+                    Foreground = BrushFromHex(_theme.MutedFg, 195),
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                row.Children.Add(box);
+                row.Children.Add(lbl);
+                row.MouseLeftButtonDown += (s, e) =>
+                {
+                    e.Handled = true;
+                    onToggle();
+                    mark.Visibility = getter() ? Visibility.Visible : Visibility.Collapsed;
+                    foreach (var it in _items) ApplyCardVisualState(it);
+                    SaveUiState();
+                };
+                body.Children.Add(row);
+            };
+
+            addPlaybackToggle(
+                T("Disable sound timer bar", "禁用音效播放进度条", "Sound-Fortschrittsbalken deaktivieren"),
+                () => _disableProgressBar,
+                () => { _disableProgressBar = !_disableProgressBar; });
+
+            addPlaybackToggle(
+                T("Classic white/theme timer bar (instead of flat light-blue bar)", "经典白色/主题进度条（替代默认浅蓝滑动条）", "Klassischer weißer/Theme-Balken (statt flachem hellblauem Balken)"),
+                () => _classicTimerBar,
+                () => { _classicTimerBar = !_classicTimerBar; });
+
+            addPlaybackToggle(
+                T("Classic yellow glassy glow when playing (instead of flat pressed color)", "经典黄色玻璃发光效果（替代默认纯色按压）", "Klassischer gelber Glaseffekt beim Abspielen (statt flacher Tastenfarbe)"),
+                () => _classicGlassyActive,
+                () => { _classicGlassyActive = !_classicGlassyActive; });
+
+            // Secret startup / boot FX extras (Fast Launch skip boot screen + Original Cyber Shatter post-load FX!)
+            addSec(T("SECRET BOOT & FX EXTRAS", "启动与特效彩蛋", "GEHEIME START- & EFFEKT-EXTRAS"),
+                T("Want instant daily launches or the original flashy 3-bar diagonal neon shatter background reveal? Toggle either secret option below (saved between sessions).",
+                  "想瞬间秒开跳过开机动画，或切回最初的斜向霓虹三光柱碎裂背景特效？勾选下方隐藏选项即可（跨会话保存）。",
+                  "Sofortiger Schnellstart ohne Boot-Screen oder der originale diagonale Neon-Shatter-Hintergrundeffekt? Unten umschalten (wird gespeichert)."));
+
+            addPlaybackToggle(
+                T("Fast launch (skip startup boot screen)", "极速启动（跳过开机加载动画）", "Schnellstart (Start-Animation überspringen)"),
+                () => _skipBootIntro,
+                () => { _skipBootIntro = !_skipBootIntro; });
+
+            addPlaybackToggle(
+                T("Original Cyber Shatter FX (replaces flat blue sliding bar reveal)", "经典斜向霓虹碎裂背景特效（替代默认浅蓝滑条过渡）", "Originaler Cyber-Shatter-Effekt (statt flachem blauem Schiebebalken)"),
+                () => _shatterPostLoadFx,
+                () =>
+                {
+                    _shatterPostLoadFx = !_shatterPostLoadFx;
+                    StartPostLoadBackgroundFx();
+                });
+
+            // Secret backup font press (switches cleanly between normal Segoe UI and backup Montserrat!)
+            var secretFontRow = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Margin = new Thickness(0, 8, 0, 0)
+            };
+            var secretFontBtn = new Border
+            {
+                Width = 18,
+                Height = 13,
+                CornerRadius = new CornerRadius(3.5),
+                BorderThickness = new Thickness(0.8),
+                Background = new SolidColorBrush(Color.FromArgb(190, _theme.KbRgb.R, _theme.KbRgb.G, _theme.KbRgb.B)),
+                BorderBrush = BrushFromHex(_theme.FrameBorder, _useAltFont ? (byte)195 : (byte)85),
+                Opacity = _useAltFont ? 0.72 : 0.24,
+                Cursor = Cursors.Hand,
+                ToolTip = T("Hidden Font Backup (" + (_useAltFont ? "Alt: Montserrat — click for Normal" : "Normal: Segoe UI — click for Alt Montserrat") + ")",
+                            "隐藏备用字体切换（" + (_useAltFont ? "当前：Montserrat" : "当前：默认 Segoe UI") + "）",
+                            "Versteckte Backup-Schriftart (" + (_useAltFont ? "Alt: Montserrat — Klick für Normal" : "Normal: Segoe UI — Klick für Montserrat") + ")")
+            };
+            secretFontBtn.MouseEnter += (s, e) => { secretFontBtn.Opacity = 0.90; secretFontBtn.BorderBrush = BrushFromHex(_theme.FrameBorder, 220); };
+            secretFontBtn.MouseLeave += (s, e) => { secretFontBtn.Opacity = _useAltFont ? 0.72 : 0.24; secretFontBtn.BorderBrush = BrushFromHex(_theme.FrameBorder, _useAltFont ? (byte)195 : (byte)85); };
+            secretFontBtn.MouseLeftButtonDown += (s, e) =>
+            {
+                e.Handled = true;
+                _useAltFont = !_useAltFont;
+                _appFont = ResolveAppFont();
+                ApplyAppFontStaticChrome();
+                LoadKeybinds();
+                ApplyTheme();
+                SaveUiState();
+                ShowHeaderStatus(_useAltFont ? "Font: Montserrat" : "Font: Normal", "#7DD3FC", 2000);
+                reopenForLang = true;
+                dlg.Close();
+            };
+            secretFontRow.Children.Add(secretFontBtn);
+            body.Children.Add(secretFontRow);
 
             // Secret Factory Reset section dutifully documented right at the bottom of ReadMe.MD!
             addSec(T("SECRET FACTORY RESET", "恢复出厂设置", "GEHEIMER WERKSZUSTAND"),
@@ -7481,13 +8279,23 @@ namespace KeyHUD
                 _hideCardIcons = false;
                 _hideHoverKeyOverlay = false;
                 _legacyKeyboard = false;
+                _dosKeyboard = false;
+                _showNumpad = false;
                 _showKeyboardDots = false;
+                _fullGlowKeyboard = false;
+                _shatterPostLoadFx = false;
+                _skipBootIntro = false;
                 _hideGhostButton = false;
                 _compactLayeredTiles = false;
                 _physicalKeycaps = false;
+                _disableProgressBar = false;
+                _classicTimerBar = false;
+                _classicGlassyActive = false;
+                _useAltFont = false;
                 _language = "en";
-                _appFont = new FontFamily("Montserrat, Microsoft YaHei UI, Segoe UI");
+                _appFont = ResolveAppFont();
                 _kbFont = new FontFamily("Bahnschrift, Microsoft YaHei UI, Segoe UI");
+                ApplyAppFontStaticChrome();
                 BuildSquareMiniKeyboard();
                 ApplyLanguageStaticChrome();
                 SetClickToPlay(false, false);
@@ -7648,6 +8456,8 @@ namespace KeyHUD
             bool changed = (_showKeyboard != show);
             _showKeyboard = show;
             _keyboardContainer.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            if (_numpadContainer != null)
+                _numpadContainer.Visibility = (show && _showNumpad) ? Visibility.Visible : Visibility.Collapsed;
             MinHeight = show ? 225 : 145;
 
             UpdateKbToggleVisual();
@@ -7821,23 +8631,46 @@ namespace KeyHUD
         private void RefreshKeyboard()
         {
             bool opaque = IsOpaqueTheme();
-            foreach (var kv in _kbKeys.Values)
+            bool numLockOn = IsNumLockOn();
+            bool isShiftHover = string.Equals(_hoveredComboGroup, "SHIFT", StringComparison.OrdinalIgnoreCase);
+            bool isCtrlHover = string.Equals(_hoveredComboGroup, "CTRL", StringComparison.OrdinalIgnoreCase);
+
+            foreach (var kv in _kbKeys.Values.Concat(_numpadKeys.Values))
             {
                 bool isHeld = kv.Vk > 0 && _pressedVks.Contains(kv.Vk);
                 bool isComboHover = kv.Vk > 0 && _hoveredComboVks.Contains(kv.Vk);
+                bool isNumLockKey = (kv.Vk == 144);
 
                 if (_legacyKeyboard)
                 {
-                    if (!_showKeyboardDots) kv.BindDot.Fill = Brushes.Transparent;
+                    if (!_showKeyboardDots || isNumLockKey) kv.BindDot.Fill = Brushes.Transparent;
                     else if (kv.HasCtrlBind && kv.HasShiftBind) kv.BindDot.Fill = BrushFromHex("#FDE047", 230);
                     else if (kv.HasCtrlBind) kv.BindDot.Fill = BrushFromHex("#A3E635", 220);
                     else if (kv.HasShiftBind) kv.BindDot.Fill = BrushFromHex("#38BDF8", 220);
                     else kv.BindDot.Fill = Brushes.Transparent;
 
+                    if (isHeld && _fullGlowKeyboard)
+                    {
+                        kv.Border.Background = GradBrush(Color.FromArgb(250, 163, 230, 53), Color.FromArgb(250, 101, 163, 13), 35.0);
+                        kv.Text.Foreground = BrushFromHex("#0F1A0D", 255);
+                        kv.Border.BorderBrush = BrushFromHex("#ECFCCB", 255);
+                        kv.Border.BorderThickness = new Thickness(1.5);
+                        kv.Border.Effect = new DropShadowEffect { Color = Color.FromRgb(163, 230, 53), BlurRadius = 9, ShadowDepth = 0, Opacity = 0.85 };
+                        continue;
+                    }
+
                     if (isComboHover)
                     {
-                        kv.Border.Background = BlendHex(kv.IsModifier ? "#1F281E" : "#263024", "#84A36E", 0.42, 250);
-                        kv.Text.Foreground = BrushFromHex("#ECFCCB", 255);
+                        if (_fullGlowKeyboard)
+                        {
+                            kv.Border.Background = isShiftHover ? BrushFromHex("#1A3A4A", 250) : BrushFromHex("#3F6212", 250);
+                            kv.Text.Foreground = isShiftHover ? BrushFromHex("#BAE6FD", 255) : BrushFromHex("#ECFCCB", 255);
+                        }
+                        else
+                        {
+                            kv.Border.Background = BlendHex(kv.IsModifier ? "#1F281E" : "#263024", "#84A36E", 0.42, 250);
+                            kv.Text.Foreground = BrushFromHex("#ECFCCB", 255);
+                        }
                     }
                     else
                     {
@@ -7851,6 +8684,16 @@ namespace KeyHUD
                         kv.Border.BorderBrush = BrushFromHex("#ECFCCB", 255);
                         kv.Border.BorderThickness = new Thickness(1.6);
                     }
+                    else if (isComboHover && _fullGlowKeyboard)
+                    {
+                        kv.Border.BorderBrush = isShiftHover ? BrushFromHex("#38BDF8", 245) : BrushFromHex("#A3E635", 245);
+                        kv.Border.BorderThickness = new Thickness(1.2);
+                    }
+                    else if (isNumLockKey && numLockOn)
+                    {
+                        kv.Border.BorderBrush = BrushFromHex("#A3E635", 230);
+                        kv.Border.BorderThickness = new Thickness(1.1);
+                    }
                     else
                     {
                         kv.Border.BorderBrush = BrushFromHex("#58704B", 205);
@@ -7859,21 +8702,102 @@ namespace KeyHUD
                     continue;
                 }
 
-                if (!_showKeyboardDots) kv.BindDot.Fill = Brushes.Transparent;
+                if (_dosKeyboard)
+                {
+                    if (!_showKeyboardDots || isNumLockKey) kv.BindDot.Fill = Brushes.Transparent;
+                    else if (kv.HasCtrlBind && kv.HasShiftBind) kv.BindDot.Fill = BrushFromHex("#D97706", 240);
+                    else if (kv.HasCtrlBind) kv.BindDot.Fill = BrushFromHex("#0284C7", 235);
+                    else if (kv.HasShiftBind) kv.BindDot.Fill = BrushFromHex("#9333EA", 235);
+                    else kv.BindDot.Fill = Brushes.Transparent;
+
+                    if (isHeld && _fullGlowKeyboard)
+                    {
+                        kv.Border.Background = GradBrush(Color.FromArgb(255, 251, 191, 36), Color.FromArgb(255, 217, 119, 6), 35.0);
+                        kv.Text.Foreground = BrushFromHex("#1A1308", 255);
+                        kv.Border.BorderBrush = BrushFromHex("#FEF3C7", 255);
+                        kv.Border.BorderThickness = new Thickness(1.4);
+                        kv.Border.Effect = new DropShadowEffect { Color = Color.FromRgb(245, 158, 11), BlurRadius = 9, ShadowDepth = 0, Opacity = 0.85 };
+                        continue;
+                    }
+
+                    if (isComboHover)
+                    {
+                        if (_fullGlowKeyboard)
+                        {
+                            kv.Border.Background = isShiftHover ? BrushFromHex("#7E22CE", 245) : (isCtrlHover ? BrushFromHex("#0369A1", 245) : BrushFromHex("#B45309", 245));
+                            kv.Text.Foreground = Brushes.White;
+                        }
+                        else
+                        {
+                            kv.Border.Background = BrushFromHex(kv.IsModifier ? "#A89E8B" : "#D9CEB8", 252);
+                            kv.Text.Foreground = BrushFromHex("#141210", 255);
+                        }
+                    }
+                    else
+                    {
+                        kv.Border.Background = kv.IsModifier ? BrushFromHex("#C2BBA9", 250) : BrushFromHex("#EFEAE0", 252);
+                        kv.Text.Foreground = BrushFromHex("#22201C", 245);
+                    }
+                    kv.Border.Effect = null;
+
+                    if (isHeld)
+                    {
+                        kv.Border.BorderBrush = BrushFromHex("#1E3A8A", 255);
+                        kv.Border.BorderThickness = new Thickness(1.6);
+                    }
+                    else if (isComboHover && _fullGlowKeyboard)
+                    {
+                        kv.Border.BorderBrush = isShiftHover ? BrushFromHex("#C084FC", 250) : (isCtrlHover ? BrushFromHex("#38BDF8", 250) : BrushFromHex("#F59E0B", 250));
+                        kv.Border.BorderThickness = new Thickness(1.2);
+                    }
+                    else if (isNumLockKey && numLockOn)
+                    {
+                        kv.Border.BorderBrush = BrushFromHex("#16A34A", 240);
+                        kv.Border.BorderThickness = new Thickness(1.0, 1.0, 1.4, 1.8);
+                    }
+                    else
+                    {
+                        kv.Border.BorderBrush = BrushFromHex("#8D8576", 225);
+                        kv.Border.BorderThickness = new Thickness(0.8, 0.8, 1.4, 2.0);
+                    }
+                    continue;
+                }
+
+                if (!_showKeyboardDots || isNumLockKey) kv.BindDot.Fill = Brushes.Transparent;
                 else if (kv.HasCtrlBind && kv.HasShiftBind) kv.BindDot.Fill = BrushFromHex(_theme.BothDot, 210);
                 else if (kv.HasCtrlBind) kv.BindDot.Fill = BrushFromHex(_theme.CtrlDot, 200);
                 else if (kv.HasShiftBind) kv.BindDot.Fill = BrushFromHex(_theme.ShiftDot, 200);
                 else kv.BindDot.Fill = Brushes.Transparent;
 
+                if (isHeld && _fullGlowKeyboard)
+                {
+                    kv.Border.Background = GradBrush(_theme.HeldGrad1, _theme.HeldGrad2, 35.0);
+                    kv.Text.Foreground = BrushFromHex(_theme.HeldFg, 255);
+                    kv.Border.BorderBrush = BrushFromHex(_theme.HeldBorder, 255);
+                    kv.Border.BorderThickness = new Thickness(1.4);
+                    kv.Border.Effect = new DropShadowEffect { Color = _theme.HeldGlow, BlurRadius = 10, ShadowDepth = 0, Opacity = 0.88 };
+                    continue;
+                }
+
                 if (isComboHover)
                 {
-                    kv.Border.Background = BlendHex(_theme.KeyIdleBg, _theme.KbBorder, opaque ? 0.42 : 0.34, opaque ? (byte)255 : (byte)242);
-                    kv.Text.Foreground = BrushFromHex("#FFFFFF", 255);
+                    if (_fullGlowKeyboard)
+                    {
+                        string hBg = isShiftHover ? _theme.KeyHintShiftBg : (isCtrlHover ? _theme.KeyHintCtrlBg : _theme.OtherBadgeBg);
+                        string hFg = isShiftHover ? _theme.KeyHintShiftFg : (isCtrlHover ? _theme.KeyHintCtrlFg : _theme.OtherBadgeFg);
+                        kv.Border.Background = BrushFromHex(hBg, opaque ? (byte)255 : (byte)242);
+                        kv.Text.Foreground = BrushFromHex(hFg, 255);
+                    }
+                    else
+                    {
+                        kv.Border.Background = BlendHex(_theme.KeyIdleBg, _theme.KbBorder, opaque ? 0.42 : 0.34, opaque ? (byte)255 : (byte)242);
+                        kv.Text.Foreground = BrushFromHex("#FFFFFF", 255);
+                    }
                 }
                 else
                 {
                     kv.Border.Background = BrushFromHex(_theme.KeyIdleBg, opaque ? (byte)255 : (byte)225);
-                    kv.Text.Foreground = BrushFromHex(_theme.KeyIdleFg);
+                    kv.Text.Foreground = (isNumLockKey && numLockOn) ? BrushFromHex(_theme.TitleFg, 255) : BrushFromHex(_theme.KeyIdleFg);
                 }
                 kv.Border.Effect = null;
 
@@ -7882,11 +8806,30 @@ namespace KeyHUD
                     kv.Border.BorderBrush = BrushFromHex(_theme.TitleFg, 245);
                     kv.Border.BorderThickness = new Thickness(1.5);
                 }
+                else if (isComboHover && _fullGlowKeyboard)
+                {
+                    string hBd = isShiftHover ? _theme.KeyHintShiftBorder : (isCtrlHover ? _theme.KeyHintCtrlBorder : _theme.OtherBorder);
+                    kv.Border.BorderBrush = BrushFromHex(hBd, 245);
+                    kv.Border.BorderThickness = new Thickness(1.2);
+                }
+                else if (isNumLockKey && numLockOn)
+                {
+                    kv.Border.BorderBrush = BrushFromHex(_theme.KbBorder, 215);
+                    kv.Border.BorderThickness = new Thickness(1.1);
+                }
                 else
                 {
                     kv.Border.BorderBrush = BrushFromHex(_theme.KeyIdleBorder, 170);
                     kv.Border.BorderThickness = new Thickness(1);
                 }
+            }
+
+            if (_numLockLed != null)
+            {
+                if (numLockOn)
+                    _numLockLed.Fill = _legacyKeyboard ? BrushFromHex("#ECFCCB", 255) : (_dosKeyboard ? BrushFromHex("#16A34A", 255) : BrushFromHex(_theme.DotRunning, 255));
+                else
+                    _numLockLed.Fill = _legacyKeyboard ? BrushFromHex("#3A4B34", 150) : (_dosKeyboard ? BrushFromHex("#8D8576", 170) : BrushFromHex(_theme.KeyIdleBorder, 130));
             }
         }
 
@@ -7949,7 +8892,7 @@ namespace KeyHUD
             };
             _kbHook.Start();
 
-            _playTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(45) };
+            _playTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
             _playTimer.Tick += (s, e) =>
             {
                 DateTime now = DateTime.UtcNow;
@@ -7969,7 +8912,18 @@ namespace KeyHUD
                     double elapsedMs = (now - it.PlayStartUtc).TotalMilliseconds;
                     double pct = Math.Min(1.0, Math.Max(0.0, elapsedMs / Math.Max(300.0, it.DurationMs)));
                     double cardW = it.Card.ActualWidth;
-                    if (cardW > 10) it.ProgressFill.Width = (it.IsPhysicalKeycap ? Math.Max(0, cardW - 10.0) : cardW) * pct;
+                    if (_disableProgressBar)
+                    {
+                        it.ProgressFill.Visibility = Visibility.Collapsed;
+                        it.ProgressFill.Width = 0;
+                    }
+                    else if (cardW > 10)
+                    {
+                        double fullW = (it.IsPhysicalKeycap && it.KeycapDish != null && it.KeycapDish.ActualWidth > 6)
+                            ? Math.Max(0, it.KeycapDish.ActualWidth - 1.7)
+                            : Math.Max(0, cardW - 2.0);
+                        it.ProgressFill.Width = fullW * pct;
+                    }
 
                     bool engineFinished = !engineActive && elapsedMs > 250.0;
                     bool safetyTimeout = now >= it.ExpectedEndUtc.AddSeconds(2.5) && !engineActive;
@@ -8161,9 +9115,30 @@ namespace KeyHUD
                 {
                     _legacyKeyboard = Convert.ToBoolean(d["LegacyKeyboard"]);
                 }
+                if (d.ContainsKey("DosKeyboard"))
+                {
+                    _dosKeyboard = Convert.ToBoolean(d["DosKeyboard"]);
+                    if (_dosKeyboard) _legacyKeyboard = false;
+                }
+                if (d.ContainsKey("ShowNumpad"))
+                {
+                    _showNumpad = Convert.ToBoolean(d["ShowNumpad"]);
+                }
                 if (d.ContainsKey("ShowKeyboardDots"))
                 {
                     _showKeyboardDots = Convert.ToBoolean(d["ShowKeyboardDots"]);
+                }
+                if (d.ContainsKey("FullGlowKeyboard"))
+                {
+                    _fullGlowKeyboard = Convert.ToBoolean(d["FullGlowKeyboard"]);
+                }
+                if (d.ContainsKey("ShatterPostLoadFx"))
+                {
+                    _shatterPostLoadFx = Convert.ToBoolean(d["ShatterPostLoadFx"]);
+                }
+                if (d.ContainsKey("SkipBootIntro"))
+                {
+                    _skipBootIntro = Convert.ToBoolean(d["SkipBootIntro"]);
                 }
                 if (d.ContainsKey("HideGhostButton"))
                 {
@@ -8177,6 +9152,22 @@ namespace KeyHUD
                 {
                     _physicalKeycaps = Convert.ToBoolean(d["PhysicalKeycaps"]);
                     if (_physicalKeycaps) _compactLayeredTiles = false;
+                }
+                if (d.ContainsKey("DisableProgressBar"))
+                {
+                    _disableProgressBar = Convert.ToBoolean(d["DisableProgressBar"]);
+                }
+                if (d.ContainsKey("ClassicTimerBar"))
+                {
+                    _classicTimerBar = Convert.ToBoolean(d["ClassicTimerBar"]);
+                }
+                if (d.ContainsKey("ClassicGlassyActive"))
+                {
+                    _classicGlassyActive = Convert.ToBoolean(d["ClassicGlassyActive"]);
+                }
+                if (d.ContainsKey("UseAltFont"))
+                {
+                    _useAltFont = Convert.ToBoolean(d["UseAltFont"]);
                 }
                 if (d.ContainsKey("CollapsedTabs") && d["CollapsedTabs"] is object[])
                 {
@@ -8226,10 +9217,19 @@ namespace KeyHUD
                     { "HideCardIcons", _hideCardIcons },
                     { "HideHoverKeyOverlay", _hideHoverKeyOverlay },
                     { "LegacyKeyboard", _legacyKeyboard },
+                    { "DosKeyboard", _dosKeyboard },
+                    { "ShowNumpad", _showNumpad },
                     { "ShowKeyboardDots", _showKeyboardDots },
+                    { "FullGlowKeyboard", _fullGlowKeyboard },
+                    { "ShatterPostLoadFx", _shatterPostLoadFx },
+                    { "SkipBootIntro", _skipBootIntro },
                     { "HideGhostButton", _hideGhostButton },
                     { "CompactLayeredTiles", _compactLayeredTiles },
                     { "PhysicalKeycaps", _physicalKeycaps },
+                    { "DisableProgressBar", _disableProgressBar },
+                    { "ClassicTimerBar", _classicTimerBar },
+                    { "ClassicGlassyActive", _classicGlassyActive },
+                    { "UseAltFont", _useAltFont },
                     { "Language", _language },
                     { "ChineseMode", _chineseMode },
                     { "ActiveProfile", _activeProfile },
