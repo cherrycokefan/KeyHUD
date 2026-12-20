@@ -17,7 +17,7 @@ A lightweight, **100% standalone** transparent Windows soundboard & live keybind
 - **Conflict-Free Auto-Binding** — Pulls new clips via drag-and-drop or the purple `⬇` button and assigns legible `Ctrl` / `Shift` macros after checking your board, OBS configs, and live Windows `RegisterHotKey` (falling back to `Alt` only once `Ctrl` & `Shift` keys are exhausted).
 - **Compact Live Mini Keyboard** — Shows real-time key presses (clean outer-border-only highlight) and highlights any hovered bind's exact key combo in a matching keyboard shade, with a header toggle (`⌨`) that auto-shrinks the window and remembers its state across sessions.
 - **Ghost / Game Lock (`Ctrl + Alt + L`)** — Turns the HUD completely click-through so you can play games right underneath it (with an option in `ReadMe.MD` to auto-hide the button until locked), plus built-in **Pin Always on Top (`📌`)** and global **Show / Hide (`Ctrl + Alt + H`)**.
-- **Click Mode, Compact Flip Chips & Right-Click Controls** — Enable `Click` to double-click tiles live, switch on **Compact Flip Chips** in `ReadMe.MD` for slim `[key + icon]` micro-chips that flip to the sound name on hover/play, or right-click any tile for:
+- **Click Mode, 3D Physical Keycaps, Compact Flip Chips & Right-Click Controls** — Enable `Click` to double-click tiles live, toggle **Physical Keycaps Mode** in `ReadMe.MD` to turn every tile into a sculpted 3D square mechanical key (ALL CAPS, macro printed on the sloped top bezel, physical press-down & RGB glow when playing), switch on **Compact Flip Chips** for slim `[key + icon]` micro-chips that flip to the sound name on hover/play, or right-click any tile for:
   - **Local Ear-Check** *(private headphones-only preview — never sent to your mic)*
   - **Change Keybind** *(live key capture with free macro suggestions)*
   - **Clip Volume** (`25%` – `150%`)
@@ -25,7 +25,7 @@ A lightweight, **100% standalone** transparent Windows soundboard & live keybind
   - **Rename Label**, **Re-roll Random Icon**, **Upload / Pick Custom Icon** *(bit-exact `≤14×14` pixel icons or automatic `14×14` fit)*, and **Remove**
   - Conditional **Save** button with an unsaved-changes prompt on exit
 - **Single-Box Cyber + DOS Startup & Post-Load Scatter FX** — Opens inside one seamless rounded window with a Cyber boot console, streaming black & blue block bar, low-tech `C:\KEYHUD>` DOS progress bar, and a 3-second diagonal cool-color flicker & scatter reveal behind the HUD.
-- **Themes, Transparency & Secrets** — Includes 4 built-in themes (**Cyber**, **Japan**, **Emerald**, **Amber**), 14-step snapped tile font scaling, smooth transparency slider, `.zip` profile backup/restore, multi-app migration (**Soundux**, **Soundpad `.spl`**, **EXP Soundboard `.json`**), and a few hidden Easter eggs tucked inside the HUD and `ReadMe.MD`.
+- **Themes, 4 Macro Profiles, Transparency & Secrets** — Includes 4 built-in themes (**Cyber**, **Japan**, **Emerald**, **Amber**), **4 independent Macro Profiles (`1`–`4`)** inside `ReadMe.MD` (swap entire boards/keybinds without wiping your main setup — plus right-click copy/clear per slot!), 14-step snapped tile font scaling, smooth transparency slider, `.zip` profile backup/restore (backs up all 4 profiles), multi-app migration (**Soundux**, **Soundpad `.spl`**, **EXP Soundboard `.json`**), and a few hidden Easter eggs tucked inside the HUD and `ReadMe.MD`.
 
 ---
 
@@ -76,7 +76,7 @@ KeyHUD/
 ├── SoundLibrary.cs     # Portable soundboard.json storage, conflict-free macro pool, multi-app importers
 ├── build.ps1           # Zero-dependency single-command build script (csc.exe)
 ├── KeyHUD.ico          # Application & tray icon
-└── icons/              # Crisp 14×14 sound icons + 64-icon randomized pack
+└── icons/              # Crisp 14×14 sound icons + 112-icon randomized AI pack (152 total)
 ```
 
 ---

@@ -67,8 +67,77 @@ namespace KeyHUD
         public static readonly string LegacyAppDataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SounduxKeyHUD");
         public static readonly string LegacySounduxDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Soundux");
         public static readonly string LegacySounduxConfig = Path.Combine(LegacySounduxDir, "config.json");
-        public static readonly string SoundboardPath = Path.Combine(AppDataDir, "soundboard.json");
-        public static readonly string SyncStatePath = Path.Combine(AppDataDir, "sync_state.json");
+        public const int ProfileCount = 4;
+        private static int _activeProfile = 1;
+        public static int ActiveProfile
+        {
+            get { return _activeProfile; }
+            set { _activeProfile = Math.Max(1, Math.Min(ProfileCount, value)); }
+        }
+
+        public static string GetProfileDir(int slot)
+        {
+            int clamped = Math.Max(1, Math.Min(ProfileCount, slot));
+            return clamped == 1 ? AppDataDir : Path.Combine(AppDataDir, "profiles", clamped.ToString(CultureInfo.InvariantCulture));
+        }
+
+        public static string SoundboardPath { get { return Path.Combine(GetProfileDir(_activeProfile), "soundboard.json"); } }
+        public static string SyncStatePath { get { return Path.Combine(GetProfileDir(_activeProfile), "sync_state.json"); } }
+
+        public static int CountProfileSounds(int slot)
+        {
+            try
+            {
+                string sbPath = Path.Combine(GetProfileDir(slot), "soundboard.json");
+                if (!File.Exists(sbPath)) return 0;
+                var ser = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+                var root = ser.DeserializeObject(File.ReadAllText(sbPath, new UTF8Encoding(false))) as Dictionary<string, object>;
+                if (root == null || !root.ContainsKey("tabs")) return 0;
+                var tabsObj = root["tabs"] as object[];
+                if (tabsObj == null) return 0;
+                int total = 0;
+                foreach (var tObj in tabsObj.OfType<Dictionary<string, object>>())
+                {
+                    var soundsObj = tObj.ContainsKey("sounds") ? tObj["sounds"] as object[] : null;
+                    if (soundsObj != null) total += soundsObj.Length;
+                }
+                return total;
+            }
+            catch { return 0; }
+        }
+
+        public static void CloneProfile(int fromSlot, int toSlot)
+        {
+            int src = Math.Max(1, Math.Min(ProfileCount, fromSlot));
+            int dst = Math.Max(1, Math.Min(ProfileCount, toSlot));
+            if (src == dst) return;
+            string srcDir = GetProfileDir(src);
+            string dstDir = GetProfileDir(dst);
+            Directory.CreateDirectory(dstDir);
+            string[] files = { "soundboard.json", "keyhud_icons.json", "keyhud_labels.json", "sync_state.json" };
+            foreach (string fn in files)
+            {
+                string sPath = Path.Combine(srcDir, fn);
+                string dPath = Path.Combine(dstDir, fn);
+                try
+                {
+                    if (File.Exists(sPath)) File.Copy(sPath, dPath, true);
+                    else if (File.Exists(dPath)) File.Delete(dPath);
+                }
+                catch { }
+            }
+        }
+
+        public static void ClearProfile(int slot)
+        {
+            string dir = GetProfileDir(slot);
+            string[] files = { "soundboard.json", "keyhud_icons.json", "keyhud_labels.json", "sync_state.json" };
+            foreach (string fn in files)
+            {
+                string fp = Path.Combine(dir, fn);
+                try { if (File.Exists(fp)) File.Delete(fp); } catch { }
+            }
+        }
 
         public static string ResolveDefaultSoundsDir()
         {
@@ -328,18 +397,24 @@ namespace KeyHUD
 
         public static SoundboardData LoadOrMigrate()
         {
-            Directory.CreateDirectory(AppDataDir);
-            // One-time migration from earlier %APPDATA%\SounduxKeyHUD folder if present
-            string legacySb = Path.Combine(LegacyAppDataDir, "soundboard.json");
-            if (!File.Exists(SoundboardPath) && File.Exists(legacySb))
+            string profDir = GetProfileDir(_activeProfile);
+            Directory.CreateDirectory(profDir);
+            string sbPath = SoundboardPath;
+
+            if (_activeProfile == 1)
             {
-                try { File.Copy(legacySb, SoundboardPath, false); } catch { }
+                // One-time migration from earlier %APPDATA%\SounduxKeyHUD folder if present
+                string legacySb = Path.Combine(LegacyAppDataDir, "soundboard.json");
+                if (!File.Exists(sbPath) && File.Exists(legacySb))
+                {
+                    try { File.Copy(legacySb, sbPath, false); } catch { }
+                }
             }
-            if (!File.Exists(SoundboardPath))
+            if (!File.Exists(sbPath))
             {
                 var fresh = new SoundboardData();
-                // One-time seamless migration from Soundux if present on this PC
-                if (File.Exists(LegacySounduxConfig))
+                // One-time seamless migration from Soundux ONLY for Profile 1
+                if (_activeProfile == 1 && File.Exists(LegacySounduxConfig))
                 {
                     ImportFromSounduxFile(fresh, LegacySounduxConfig);
                 }
@@ -348,7 +423,7 @@ namespace KeyHUD
                     string defDir = ResolveDefaultSoundsDir();
                     fresh.Tabs.Add(new SoundTab { Id = 0, Name = "My Sounds", Path = defDir.Replace('\\', '/') });
                 }
-                Save(fresh);
+                if (_activeProfile == 1) Save(fresh);
                 return fresh;
             }
 
@@ -356,7 +431,7 @@ namespace KeyHUD
             {
                 var utf8 = new UTF8Encoding(false);
                 var ser = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
-                var root = ser.DeserializeObject(File.ReadAllText(SoundboardPath, utf8)) as Dictionary<string, object>;
+                var root = ser.DeserializeObject(File.ReadAllText(sbPath, utf8)) as Dictionary<string, object>;
                 if (root == null) return new SoundboardData();
 
                 var data = new SoundboardData();
@@ -428,6 +503,7 @@ namespace KeyHUD
                     }).Cast<object>().ToArray() }
                 }).Cast<object>().ToArray() }
             };
+            Directory.CreateDirectory(GetProfileDir(_activeProfile));
             File.WriteAllText(SoundboardPath, SafeJsonWriter.Serialize(obj), utf8);
             WriteCheatSheet(data);
         }
@@ -509,7 +585,10 @@ namespace KeyHUD
                 var ser = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
                 var pulledMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-                foreach (string stPath in new[] { Path.Combine(LegacySounduxDir, "sync_state.json"), Path.Combine(LegacyAppDataDir, "sync_state.json"), SyncStatePath })
+                string[] syncSources = _activeProfile == 1
+                    ? new[] { Path.Combine(LegacySounduxDir, "sync_state.json"), Path.Combine(LegacyAppDataDir, "sync_state.json"), SyncStatePath }
+                    : new[] { SyncStatePath };
+                foreach (string stPath in syncSources)
                 {
                     if (!File.Exists(stPath)) continue;
                     try
@@ -605,6 +684,7 @@ namespace KeyHUD
                 if (toImport.Count == 0)
                 {
                     var stOut = new Dictionary<string, object> { { "lastRunUtc", DateTime.UtcNow.ToString("o") }, { "pulledFiles", pulledMap } };
+                    Directory.CreateDirectory(GetProfileDir(_activeProfile));
                     File.WriteAllText(SyncStatePath, SafeJsonWriter.Serialize(stOut), utf8);
                     return res;
                 }
@@ -650,6 +730,7 @@ namespace KeyHUD
 
                 Save(data);
                 var stDone = new Dictionary<string, object> { { "lastRunUtc", DateTime.UtcNow.ToString("o") }, { "pulledFiles", pulledMap } };
+                Directory.CreateDirectory(GetProfileDir(_activeProfile));
                 File.WriteAllText(SyncStatePath, SafeJsonWriter.Serialize(stDone), utf8);
             }
             catch (Exception ex) { res.Error = ex.Message; }

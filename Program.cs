@@ -116,6 +116,24 @@ namespace KeyHUD
         public TextBlock KeyText;
         public TextBlock NameText;
 
+        public bool IsPhysicalKeycap;
+        public Grid KeycapCanvasHost;
+        public Canvas KeycapWallCanvas;
+        public Border KeycapDish;
+        public Border KeycapTopSlot;
+        public Polygon KeycapTopWall;
+        public Polygon KeycapLeftWall;
+        public Polygon KeycapRightWall;
+        public Polygon KeycapBotWall;
+        public Line KeycapMiterTL;
+        public Line KeycapMiterTR;
+        public Line KeycapMiterBL;
+        public Line KeycapMiterBR;
+        public Line KeycapSpecLine;
+        public string ExpandedHoverKey;
+        public Border BotHoverOverlaySlot;
+        public TextBlock BotHoverOverlayText;
+
         public bool IsPlaying;
         public bool IsHovered;
         public DateTime PlayStartUtc;
@@ -372,8 +390,9 @@ namespace KeyHUD
         private SoundboardData _board;
 
         private readonly string _uiStatePath;
-        private readonly string _iconMapPath;
-        private readonly string _labelMapPath;
+        private int _activeProfile = 1;
+        private string _iconMapPath { get { return System.IO.Path.Combine(SoundboardLibrary.GetProfileDir(_activeProfile), "keyhud_icons.json"); } }
+        private string _labelMapPath { get { return System.IO.Path.Combine(SoundboardLibrary.GetProfileDir(_activeProfile), "keyhud_labels.json"); } }
         private readonly string _iconsDir;
         private readonly string _packIconsDir;
         private readonly string _customIconsDir;
@@ -442,6 +461,7 @@ namespace KeyHUD
         private bool _showKeyboardDots = false;
         private bool _hideGhostButton = false;
         private bool _compactLayeredTiles = false;
+        private bool _physicalKeycaps = false;
         private readonly HashSet<int> _hoveredComboVks = new HashSet<int>();
         private string _hoveredComboGroup = "";
         private KeybindItem _hoveredCardItem = null;
@@ -463,7 +483,7 @@ namespace KeyHUD
         private readonly List<Ellipse> _fairyHalos = new List<Ellipse>();
         private DispatcherTimer _christmasTimer;
         private double _fxTick;
-        private UIElement _helloKittyBadge;
+        private UIElement _cuteThemeBadge;
         private UIElement _christmasHollyBadge;
 
         private string _stopComboKey = "";
@@ -567,8 +587,6 @@ namespace KeyHUD
             MigrateLegacyHudFile("keyhud_labels.json");
 
             _uiStatePath = System.IO.Path.Combine(SoundboardLibrary.AppDataDir, "keyhud_ui.json");
-            _iconMapPath = System.IO.Path.Combine(SoundboardLibrary.AppDataDir, "keyhud_icons.json");
-            _labelMapPath = System.IO.Path.Combine(SoundboardLibrary.AppDataDir, "keyhud_labels.json");
             string exeDir = System.IO.Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location) ?? ".";
             _iconsDir = System.IO.Path.Combine(exeDir, "icons");
             _packIconsDir = System.IO.Path.Combine(_iconsDir, "pack");
@@ -580,9 +598,6 @@ namespace KeyHUD
                 Directory.CreateDirectory(_customIconCacheDir);
             }
             catch { }
-            LoadAssignedPackIcons();
-            LoadCustomLabels();
-            _board = SoundboardLibrary.LoadOrMigrate();
 
             _themes = BuildThemes();
             _theme  = _themes[0]; // Cyber default
@@ -623,6 +638,10 @@ namespace KeyHUD
 
             BuildVisualTree();
             LoadUiState();
+            SoundboardLibrary.ActiveProfile = _activeProfile;
+            LoadAssignedPackIcons();
+            LoadCustomLabels();
+            _board = SoundboardLibrary.LoadOrMigrate();
             BuildSquareMiniKeyboard();
             if (!_remoteDeviceConfigured)
             {
@@ -765,10 +784,10 @@ namespace KeyHUD
                     CtrlDot = "#FBBF24", ShiftDot = "#FB923C", BothDot = "#38BDF8",
                     StopIdleBg = "#331217", StopBorder = "#F43F5E", StopFg = "#FDA4AF"
                 },
-                // 5. Secret: Hello Kitty (Pastel Strawberry Milk + Ribbon Red + Snowy White)
+                // 5. Secret: Cute (Pastel Strawberry Milk + Ribbon Red + Snowy White)
                 new ThemePalette
                 {
-                    Id = "hellokitty", Name = "Hello Kitty", SwatchHex = "#FFF5F8", SwatchHex2 = "#FF2E63", IsSecret = true,
+                    Id = "cute", Name = "Cute", SwatchHex = "#FFF5F8", SwatchHex2 = "#FF2E63", IsSecret = true,
                     FrameRgb = Color.FromRgb(42, 16, 28), KbRgb = Color.FromRgb(32, 11, 22),
                     FrameBorder = "#FF9EC7", KbBorder = "#FF6B9E",
                     TitleFg = "#FFF5F8", MutedFg = "#FFC2DA", SectionFg = "#FF85B3", DotRunning = "#FF2E63",
@@ -1573,8 +1592,8 @@ namespace KeyHUD
             bottomRightArea.Children.Add(bottomRightStack);
 
             // Secret theme lower-right corner buddies (non-blocking overlays)
-            _helloKittyBadge = BuildHelloKittyVisual();
-            bottomRightArea.Children.Add(_helloKittyBadge);
+            _cuteThemeBadge = BuildCuteBadgeVisual();
+            bottomRightArea.Children.Add(_cuteThemeBadge);
 
             _christmasHollyBadge = BuildChristmasHollyVisual();
             bottomRightArea.Children.Add(_christmasHollyBadge);
@@ -2414,11 +2433,11 @@ namespace KeyHUD
             fxTimer.Start();
         }
 
-        private UIElement BuildHelloKittyVisual()
+        private UIElement BuildCuteBadgeVisual()
         {
             var c = new Canvas { Width = 54, Height = 44 };
 
-            // Soft rosy glow behind kitty
+            // Soft rosy glow behind cute cat badge
             var halo = new Ellipse
             {
                 Width = 44, Height = 36,
@@ -2428,7 +2447,7 @@ namespace KeyHUD
             Canvas.SetLeft(halo, 5); Canvas.SetTop(halo, 5);
             c.Children.Add(halo);
 
-            // Classic seamless chubby Hello Kitty head + pointed ears
+            // Soft seamless cute cat head + pointed ears
             var head = new System.Windows.Shapes.Path
             {
                 Data = Geometry.Parse("M 20,11 Q 27,9.5 34,11 Q 39,3.5 42,5.5 Q 45,8.2 44,16 C 48.2,20.2 48,31.2 40.5,35.6 C 34,39.4 20,39.4 13.5,35.6 C 6,31.2 5.8,20.2 10,16 Q 9,8.2 12,5.5 Q 15,3.5 20,11 Z"),
@@ -2492,7 +2511,7 @@ namespace KeyHUD
             addWhisker(44.4, 27.2, 52.2, 27.0);
             addWhisker(43.4, 30.0, 50.8, 31.2);
 
-            // Iconic bright cherry-red Hello Kitty bow perched tilted on right ear
+            // Bright cherry-red ribbon bow perched tilted on right ear
             var bowGroup = new Canvas { Width = 20, Height = 13 };
             var wingL = new Ellipse { Width = 9.5, Height = 8.4, Fill = BrushFromHex("#FF2357"), Stroke = BrushFromHex("#5C0F24"), StrokeThickness = 1.0 };
             Canvas.SetLeft(wingL, 0.5); Canvas.SetTop(wingL, 2.2);
@@ -2522,7 +2541,7 @@ namespace KeyHUD
             Canvas.SetLeft(pawR, 32.1); Canvas.SetTop(pawR, 36.4);
             c.Children.Add(pawR);
 
-            // Tiny decorative pastel heart & sparkle beside kitty
+            // Tiny decorative pastel heart & sparkle beside cat badge
             var heart = new TextBlock { Text = "♥", FontSize = 7.5, Foreground = BrushFromHex("#FF6FA5", 220) };
             Canvas.SetLeft(heart, 3.0); Canvas.SetTop(heart, 6.0);
             c.Children.Add(heart);
@@ -2710,11 +2729,11 @@ namespace KeyHUD
 
         private void UpdateSpecialThemeEffects()
         {
-            bool isKitty = _theme != null && string.Equals(_theme.Id, "hellokitty", StringComparison.OrdinalIgnoreCase);
+            bool isCute = _theme != null && string.Equals(_theme.Id, "cute", StringComparison.OrdinalIgnoreCase);
             bool isXmas = _theme != null && string.Equals(_theme.Id, "christmas", StringComparison.OrdinalIgnoreCase);
 
-            if (_helloKittyBadge != null)
-                _helloKittyBadge.Visibility = isKitty ? Visibility.Visible : Visibility.Collapsed;
+            if (_cuteThemeBadge != null)
+                _cuteThemeBadge.Visibility = isCute ? Visibility.Visible : Visibility.Collapsed;
             if (_christmasHollyBadge != null)
                 _christmasHollyBadge.Visibility = isXmas ? Visibility.Visible : Visibility.Collapsed;
 
@@ -3134,6 +3153,56 @@ namespace KeyHUD
             UpdateGhostRowLayout();
         }
 
+        private string FormatCountHeader()
+        {
+            return _activeProfile == 1
+                ? ("(" + _items.Count + ")")
+                : ("(P" + _activeProfile + " • " + _items.Count + ")");
+        }
+
+        private bool SwitchProfile(int targetSlot, Window ownerDlg)
+        {
+            int clamped = Math.Max(1, Math.Min(SoundboardLibrary.ProfileCount, targetSlot));
+            if (clamped == _activeProfile) return false;
+
+            if (_hasUnsavedEdits)
+            {
+                Window parentWin = ownerDlg ?? (Window)this;
+                bool wasTop = parentWin.Topmost;
+                try
+                {
+                    if (wasTop) parentWin.Topmost = false;
+                    var ans = MessageBox.Show(parentWin,
+                        "Profile " + _activeProfile + " has unsaved edits.\n\nSave changes to Profile " + _activeProfile + " before switching to Profile " + clamped + "?",
+                        "Unsaved Profile Edits", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+                    if (ans == MessageBoxResult.Cancel) return false;
+                    if (ans == MessageBoxResult.Yes) CommitPendingEdits(false);
+                }
+                finally
+                {
+                    if (wasTop) parentWin.Topmost = true;
+                }
+            }
+
+            StopAllPlayback();
+            SetHoveredComboItem(null);
+            _stagedIconSources.Clear();
+            _iconCache.Clear();
+            _hasUnsavedEdits = false;
+            UpdateSaveButtonVisual();
+
+            _activeProfile = clamped;
+            SoundboardLibrary.ActiveProfile = clamped;
+            LoadAssignedPackIcons();
+            LoadCustomLabels();
+            _board = SoundboardLibrary.LoadOrMigrate();
+            LoadKeybinds();
+            ApplyTheme();
+            SaveUiState();
+            ShowHeaderStatus("Profile " + clamped, "#7DD3FC", 2200);
+            return true;
+        }
+
         private void MarkUnsavedEdits()
         {
             _hasUnsavedEdits = true;
@@ -3233,7 +3302,12 @@ namespace KeyHUD
             if (item.NameText != null)
                 item.NameText.Visibility = _hideCardText ? Visibility.Collapsed : Visibility.Visible;
             if (item.IconImage != null)
+            {
                 item.IconImage.Visibility = _hideCardIcons ? Visibility.Collapsed : Visibility.Visible;
+                if (item.IsPhysicalKeycap)
+                    item.IconImage.Margin = _hideCardText ? new Thickness(0) : new Thickness(0, 0, 0, 2.0);
+            }
+            if (item.IsPhysicalKeycap) return;
             if (item.TopRow != null)
                 item.TopRow.Margin = _compactLayeredTiles
                     ? new Thickness(2.0, 0, 2.0, 0)
@@ -3334,8 +3408,217 @@ namespace KeyHUD
             return br;
         }
 
+        private static Color MixColor(Color a, Color b, double t, byte alpha)
+        {
+            return Color.FromArgb(
+                alpha,
+                (byte)Math.Max(0, Math.Min(255, Math.Round(a.R + (b.R - a.R) * t))),
+                (byte)Math.Max(0, Math.Min(255, Math.Round(a.G + (b.G - a.G) * t))),
+                (byte)Math.Max(0, Math.Min(255, Math.Round(a.B + (b.B - a.B) * t))));
+        }
+
+        private static double ColorLuminance(Color c)
+        {
+            return (0.299 * c.R + 0.587 * c.G + 0.114 * c.B) / 255.0;
+        }
+
+        private static LinearGradientBrush MakeKeycapGrad(Color c1, Color c2, bool vertical)
+        {
+            var g = new LinearGradientBrush
+            {
+                StartPoint = vertical ? new Point(0.5, 0) : new Point(0, 0.5),
+                EndPoint = vertical ? new Point(0.5, 1) : new Point(1, 0.5)
+            };
+            g.GradientStops.Add(new GradientStop(c1, 0.0));
+            g.GradientStops.Add(new GradientStop(c2, 1.0));
+            g.Freeze();
+            return g;
+        }
+
+        private void LayoutPhysicalKeycapGeometry(KeybindItem item)
+        {
+            if (item == null || !item.IsPhysicalKeycap || item.KeycapCanvasHost == null || item.KeycapWallCanvas == null) return;
+            double iw = item.KeycapCanvasHost.ActualWidth;
+            double ih = item.KeycapCanvasHost.ActualHeight;
+            if (iw < 18 || ih < 18) return;
+
+            double scale = _cardFontScale;
+            double baseTopH = Math.Max(11.2, Math.Round(12.0 * Math.Max(0.92, Math.Min(1.22, scale)), 1));
+            double sideW = Math.Max(4.6, Math.Min(6.5, Math.Round(iw * 0.09, 1)));
+            double baseBotH = Math.Max(6.5, Math.Min(9.2, Math.Round(ih * 0.135, 1)));
+
+            double pressDy = item.IsPlaying ? 2.0 : 0.0;
+            bool showBotKey = !item.IsPlaying && item.IsHovered && !string.IsNullOrEmpty(item.ExpandedHoverKey);
+            double curTop = baseTopH + pressDy * 0.5;
+            double curBot = item.IsPlaying ? Math.Max(3.0, baseBotH - pressDy) : (showBotKey ? Math.Max(baseBotH, 11.2) : baseBotH);
+
+            double ix0 = sideW;
+            double iy0 = curTop;
+            double ix1 = Math.Max(ix0 + 4.0, iw - sideW);
+            double iy1 = Math.Max(iy0 + 4.0, ih - curBot);
+
+            item.KeycapWallCanvas.Width = iw;
+            item.KeycapWallCanvas.Height = ih;
+            item.KeycapCanvasHost.Clip = new RectangleGeometry(new Rect(0, 0, iw, ih), 4.8, 4.8);
+
+            item.KeycapTopWall.Points = new PointCollection { new Point(0, 0), new Point(iw, 0), new Point(ix1, iy0), new Point(ix0, iy0) };
+            item.KeycapLeftWall.Points = new PointCollection { new Point(0, 0), new Point(ix0, iy0), new Point(ix0, iy1), new Point(0, ih) };
+            item.KeycapRightWall.Points = new PointCollection { new Point(iw, 0), new Point(iw, ih), new Point(ix1, iy1), new Point(ix1, iy0) };
+            item.KeycapBotWall.Points = new PointCollection { new Point(0, ih), new Point(ix0, iy1), new Point(ix1, iy1), new Point(iw, ih) };
+
+            item.KeycapMiterTL.X1 = 0; item.KeycapMiterTL.Y1 = 0; item.KeycapMiterTL.X2 = ix0; item.KeycapMiterTL.Y2 = iy0;
+            item.KeycapMiterTR.X1 = iw; item.KeycapMiterTR.Y1 = 0; item.KeycapMiterTR.X2 = ix1; item.KeycapMiterTR.Y2 = iy0;
+            item.KeycapMiterBL.X1 = 0; item.KeycapMiterBL.Y1 = ih; item.KeycapMiterBL.X2 = ix0; item.KeycapMiterBL.Y2 = iy1;
+            item.KeycapMiterBR.X1 = iw; item.KeycapMiterBR.Y1 = ih; item.KeycapMiterBR.X2 = ix1; item.KeycapMiterBR.Y2 = iy1;
+
+            item.KeycapSpecLine.X1 = 3.0; item.KeycapSpecLine.Y1 = 0.7;
+            item.KeycapSpecLine.X2 = Math.Max(4.0, iw - 3.0); item.KeycapSpecLine.Y2 = 0.7;
+
+            item.KeycapTopSlot.Height = curTop;
+            double topPadX = Math.Max(1.5, sideW - 3.0);
+            item.KeycapTopSlot.Padding = new Thickness(topPadX, 0, topPadX, 0);
+            item.KeycapDish.Margin = new Thickness(ix0, iy0, sideW, curBot);
+            if (item.BotHoverOverlaySlot != null)
+                item.BotHoverOverlaySlot.Height = curBot;
+        }
+
+        private void ApplyPhysicalKeycapVisualState(KeybindItem item)
+        {
+            bool opaque = IsOpaqueTheme();
+            byte wallA = opaque ? (byte)255 : (byte)242;
+            Color darkVoid = Color.FromRgb(4, 7, 14);
+            Color lightHi = Color.FromRgb(226, 232, 240);
+
+            string cardBgHex;
+            string accentBorderHex;
+            string badgeFgHex;
+            if (item.ModifierGroup == "CTRL")
+            {
+                cardBgHex = _theme.CtrlCardBg;
+                accentBorderHex = _theme.CtrlBorder;
+                badgeFgHex = _theme.CtrlBadgeFg;
+            }
+            else if (item.ModifierGroup == "SHIFT")
+            {
+                cardBgHex = _theme.ShiftCardBg;
+                accentBorderHex = _theme.ShiftBorder;
+                badgeFgHex = _theme.ShiftBadgeFg;
+            }
+            else
+            {
+                cardBgHex = _theme.OtherCardBg;
+                accentBorderHex = _theme.OtherBorder;
+                badgeFgHex = _theme.OtherBadgeFg;
+            }
+
+            Color baseCol = (Color)ColorConverter.ConvertFromString(cardBgHex);
+            Color accCol = (Color)ColorConverter.ConvertFromString(accentBorderHex);
+            Color badgeFgCol = (Color)ColorConverter.ConvertFromString(badgeFgHex);
+            Color macroIdleCol = ColorLuminance(badgeFgCol) >= ColorLuminance(accCol) ? badgeFgCol : accCol;
+            if (ColorLuminance(macroIdleCol) < 0.35) macroIdleCol = lightHi;
+
+            if (item.IsPlaying)
+            {
+                Color p1 = _theme.PlayGrad1;
+                Color p2 = _theme.PlayGrad2;
+                Color playRim = (Color)ColorConverter.ConvertFromString(_theme.PlayBorder);
+
+                item.Card.Background = BrushFromHex("#04070E", 255);
+                item.Card.BorderBrush = BrushFromHex(_theme.PlayBorder, 255);
+                item.Card.BorderThickness = new Thickness(1.4);
+                item.Card.Opacity = 1.0;
+                item.Card.Effect = new DropShadowEffect { Color = _theme.PlayGlow, BlurRadius = 11, ShadowDepth = 0, Opacity = 0.9 };
+
+                Color topWall1 = MixColor(p1, darkVoid, 0.24, 255);
+                Color topWall2 = MixColor(p2, darkVoid, 0.42, 255);
+                item.KeycapTopWall.Fill = MakeKeycapGrad(topWall1, topWall2, true);
+                item.KeycapLeftWall.Fill = MakeKeycapGrad(MixColor(p1, darkVoid, 0.34, 255), MixColor(p2, darkVoid, 0.50, 255), false);
+                item.KeycapRightWall.Fill = MakeKeycapGrad(MixColor(p2, darkVoid, 0.54, 255), MixColor(p2, darkVoid, 0.74, 255), false);
+                item.KeycapBotWall.Fill = MakeKeycapGrad(MixColor(p2, darkVoid, 0.56, 255), MixColor(p2, darkVoid, 0.80, 255), true);
+
+                item.KeycapDish.Background = MakeKeycapGrad(MixColor(p1, p2, 0.15, 255), MixColor(p2, p1, 0.10, 255), true);
+                item.KeycapDish.BorderBrush = BrushFromHex(_theme.PlayBorder, 225);
+
+                var mHi = new SolidColorBrush(Color.FromArgb(145, playRim.R, playRim.G, playRim.B)); mHi.Freeze();
+                var mDk = new SolidColorBrush(Color.FromArgb(120, 4, 7, 14)); mDk.Freeze();
+                item.KeycapMiterTL.Stroke = mHi;
+                item.KeycapMiterTR.Stroke = mDk;
+                item.KeycapMiterBL.Stroke = mDk;
+                item.KeycapMiterBR.Stroke = mDk;
+                item.KeycapSpecLine.Stroke = new SolidColorBrush(Color.FromArgb(205, 255, 255, 255));
+
+                item.KeyText.Foreground = ColorLuminance(topWall1) > 0.55 ? BrushFromHex(_theme.PlayNameFg) : Brushes.White;
+                item.NameText.Foreground = BrushFromHex(_theme.PlayNameFg);
+                item.NameText.FontWeight = FontWeights.Bold;
+                item.ProgressFill.Background = BrushFromHex(_theme.PlayBorder, 250);
+                item.ProgressFill.Visibility = Visibility.Visible;
+                if (item.BotHoverOverlaySlot != null) item.BotHoverOverlaySlot.Visibility = Visibility.Collapsed;
+            }
+            else
+            {
+                bool hovered = _clickToPlay && item.IsHovered;
+                bool showBotOverlay = item.IsHovered && !string.IsNullOrEmpty(item.ExpandedHoverKey);
+                Color tintedBase = MixColor(baseCol, accCol, 0.08, wallA);
+
+                item.Card.Background = BrushFromHex("#04070E", opaque ? (byte)255 : (byte)230);
+                item.Card.BorderBrush = hovered
+                    ? BrushFromHex("#F8FAFC", opaque ? (byte)255 : (byte)235)
+                    : new SolidColorBrush(Color.FromArgb(opaque ? (byte)255 : (byte)225, 4, 8, 16));
+                item.Card.BorderThickness = new Thickness(hovered ? 1.2 : 1.0);
+                item.Card.Effect = null;
+
+                Color top1 = MixColor(tintedBase, lightHi, hovered ? 0.14 : 0.08, wallA);
+                Color top2 = MixColor(tintedBase, darkVoid, hovered ? 0.08 : 0.22, wallA);
+                Color left1 = MixColor(tintedBase, lightHi, 0.11, wallA);
+                Color left2 = MixColor(tintedBase, darkVoid, 0.10, wallA);
+                Color right1 = MixColor(tintedBase, darkVoid, 0.30, wallA);
+                Color right2 = MixColor(tintedBase, darkVoid, 0.56, wallA);
+                Color bot1 = MixColor(tintedBase, darkVoid, 0.42, wallA);
+                Color bot2 = MixColor(tintedBase, darkVoid, 0.72, wallA);
+                Color dish1 = hovered ? MixColor(tintedBase, lightHi, 0.14, wallA) : MixColor(tintedBase, darkVoid, 0.08, wallA);
+                Color dish2 = hovered ? MixColor(tintedBase, lightHi, 0.23, wallA) : MixColor(tintedBase, lightHi, 0.07, wallA);
+
+                item.KeycapTopWall.Fill = MakeKeycapGrad(top1, top2, true);
+                item.KeycapLeftWall.Fill = MakeKeycapGrad(left1, left2, false);
+                item.KeycapRightWall.Fill = MakeKeycapGrad(right1, right2, false);
+                item.KeycapBotWall.Fill = MakeKeycapGrad(bot1, bot2, true);
+
+                item.KeycapDish.Background = MakeKeycapGrad(dish1, dish2, true);
+                item.KeycapDish.BorderBrush = hovered
+                    ? BrushFromHex("#E2E8F0", 190)
+                    : new SolidColorBrush(Color.FromArgb(95, accCol.R, accCol.G, accCol.B));
+
+                var mHi = new SolidColorBrush(Color.FromArgb(85, lightHi.R, lightHi.G, lightHi.B)); mHi.Freeze();
+                var mDk = new SolidColorBrush(Color.FromArgb(165, 2, 6, 23)); mDk.Freeze();
+                item.KeycapMiterTL.Stroke = mHi;
+                item.KeycapMiterTR.Stroke = mDk;
+                item.KeycapMiterBL.Stroke = mDk;
+                item.KeycapMiterBR.Stroke = mDk;
+                item.KeycapSpecLine.Stroke = new SolidColorBrush(Color.FromArgb(hovered ? (byte)165 : (byte)110, lightHi.R, lightHi.G, lightHi.B));
+
+                Color crispMacroCol = MixColor(macroIdleCol, Colors.White, 0.48, 255);
+                var mBr = new SolidColorBrush(crispMacroCol); mBr.Freeze();
+                item.KeyText.Foreground = mBr;
+                item.NameText.Foreground = BrushFromHex(_theme.IdleNameFg, 240);
+                item.NameText.FontWeight = FontWeights.Bold;
+                item.ProgressFill.Visibility = Visibility.Collapsed;
+                item.ProgressFill.Width = 0;
+                if (item.BotHoverOverlaySlot != null && item.BotHoverOverlayText != null)
+                {
+                    item.BotHoverOverlayText.Foreground = mBr;
+                    item.BotHoverOverlaySlot.Visibility = showBotOverlay ? Visibility.Visible : Visibility.Collapsed;
+                }
+            }
+            LayoutPhysicalKeycapGeometry(item);
+        }
+
         private void ApplyCardVisualState(KeybindItem item)
         {
+            if (item.IsPhysicalKeycap)
+            {
+                ApplyPhysicalKeycapVisualState(item);
+                return;
+            }
             if (item.IsPlaying)
             {
                 item.Card.Background = GradBrush(_theme.PlayGrad1, _theme.PlayGrad2, 35.0);
@@ -3347,6 +3630,7 @@ namespace KeyHUD
                 item.NameText.Foreground = BrushFromHex(_theme.PlayNameFg);
                 item.NameText.FontWeight = FontWeights.Bold;
                 item.ProgressFill.Visibility = Visibility.Visible;
+                if (item.BotHoverOverlaySlot != null) item.BotHoverOverlaySlot.Visibility = Visibility.Collapsed;
             }
             else
             {
@@ -3354,10 +3638,12 @@ namespace KeyHUD
                 byte badgeA = opaque ? (byte)255 : (byte)225;
                 string cardBgHex;
                 string cardBorderHex;
+                string badgeFgHex;
                 if (item.ModifierGroup == "CTRL")
                 {
                     cardBgHex = _theme.CtrlCardBg;
                     cardBorderHex = _theme.CtrlBorder;
+                    badgeFgHex = _theme.CtrlBadgeFg;
                     item.KeyBadge.Background = BrushFromHex(_theme.CtrlBadgeBg, badgeA);
                     item.KeyText.Foreground = BrushFromHex(_theme.CtrlBadgeFg);
                 }
@@ -3365,6 +3651,7 @@ namespace KeyHUD
                 {
                     cardBgHex = _theme.ShiftCardBg;
                     cardBorderHex = _theme.ShiftBorder;
+                    badgeFgHex = _theme.ShiftBadgeFg;
                     item.KeyBadge.Background = BrushFromHex(_theme.ShiftBadgeBg, badgeA);
                     item.KeyText.Foreground = BrushFromHex(_theme.ShiftBadgeFg);
                 }
@@ -3372,6 +3659,7 @@ namespace KeyHUD
                 {
                     cardBgHex = _theme.OtherCardBg;
                     cardBorderHex = _theme.OtherBorder;
+                    badgeFgHex = _theme.OtherBadgeFg;
                     item.KeyBadge.Background = BrushFromHex(_theme.OtherBadgeBg, badgeA);
                     item.KeyText.Foreground = BrushFromHex(_theme.OtherBadgeFg);
                 }
@@ -3391,6 +3679,25 @@ namespace KeyHUD
                 item.NameText.FontWeight = FontWeights.SemiBold;
                 item.ProgressFill.Visibility = Visibility.Collapsed;
                 item.ProgressFill.Width = 0;
+
+                if (item.BotHoverOverlaySlot != null && item.BotHoverOverlayText != null)
+                {
+                    bool showBot = !_compactLayeredTiles && item.IsHovered && !string.IsNullOrEmpty(item.ExpandedHoverKey);
+                    if (showBot)
+                    {
+                        Color accC = (Color)ColorConverter.ConvertFromString(cardBorderHex);
+                        Color fgC = (Color)ColorConverter.ConvertFromString(badgeFgHex);
+                        Color useC = ColorLuminance(fgC) >= ColorLuminance(accC) ? fgC : accC;
+                        useC = MixColor(useC, Colors.White, 0.42, 255);
+                        item.BotHoverOverlayText.Foreground = new SolidColorBrush(useC);
+                        item.BotHoverOverlaySlot.Background = new SolidColorBrush(Color.FromArgb(opaque ? (byte)245 : (byte)222, _theme.KbRgb.R, _theme.KbRgb.G, _theme.KbRgb.B));
+                        item.BotHoverOverlaySlot.Visibility = Visibility.Visible;
+                    }
+                    else
+                    {
+                        item.BotHoverOverlaySlot.Visibility = Visibility.Collapsed;
+                    }
+                }
             }
             ApplyCompactChipFlip(item);
         }
@@ -3701,18 +4008,21 @@ namespace KeyHUD
                 {
                     var emptyHint = new TextBlock
                     {
-                        Text = "Drop .mp3 / .wav / .m4a / .flac files here — or click purple ⬇ to import!",
+                        Text = _activeProfile == 1
+                            ? "Drop .mp3 / .wav / .m4a / .flac files here — or click purple ⬇ to import!"
+                            : ("Profile " + _activeProfile + " is empty — drop audio files here, click purple ⬇ to import, or switch back to Profile 1 in ReadMe.MD!"),
                         FontFamily = _appFont,
                         FontSize = 9.0,
                         Foreground = BrushFromHex(_theme.MutedFg, 200),
                         HorizontalAlignment = HorizontalAlignment.Center,
+                        TextAlignment = TextAlignment.Center,
                         Margin = new Thickness(8, 24, 8, 24),
                         TextWrapping = TextWrapping.Wrap
                     };
                     _contentStack.Children.Add(emptyHint);
                 }
 
-                _countLabel.Text = "(" + _items.Count + ")";
+                _countLabel.Text = FormatCountHeader();
             }
             catch (Exception ex)
             {
@@ -3786,6 +4096,7 @@ namespace KeyHUD
         {
             try
             {
+                Directory.CreateDirectory(SoundboardLibrary.GetProfileDir(_activeProfile));
                 var outObj = new Dictionary<string, object>();
                 foreach (var kv in _assignedPackIcons) outObj[kv.Key] = kv.Value;
                 outObj["__usedHistory"] = _usedIconHistory.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray();
@@ -3956,6 +4267,7 @@ namespace KeyHUD
         {
             try
             {
+                Directory.CreateDirectory(SoundboardLibrary.GetProfileDir(_activeProfile));
                 File.WriteAllText(_labelMapPath, SafeJsonWriter.Serialize(_customLabels), new UTF8Encoding(false));
             }
             catch { }
@@ -4182,7 +4494,7 @@ namespace KeyHUD
                     _statusFlashTimer.Tick += (s, e) =>
                     {
                         _statusFlashTimer.Stop();
-                        _countLabel.Text = "(" + _items.Count + ")";
+                        _countLabel.Text = FormatCountHeader();
                         _countLabel.Foreground = BrushFromHex(_theme.MutedFg);
                     };
                 }
@@ -4196,120 +4508,267 @@ namespace KeyHUD
             int keyLen = item.ShortKey != null ? item.ShortKey.Length : 0;
             bool extraWide = keyLen >= 8;
             bool wideBadge = keyLen >= 6;
-            item.KeyText = new TextBlock
+            string dispLabel = GetDisplayLabel(item) ?? "";
+            string fullExpanded = FormatFullKeyCombo(item);
+            bool hasLongerKey = !string.IsNullOrWhiteSpace(fullExpanded)
+                && !string.Equals(fullExpanded.Replace(" ", ""), (item.ShortKey ?? "").Replace(" ", ""), StringComparison.OrdinalIgnoreCase);
+            item.ExpandedHoverKey = hasLongerKey ? (_physicalKeycaps ? fullExpanded.ToUpperInvariant() : fullExpanded) : "";
+
+            if (hasLongerKey)
             {
-                Text = item.ShortKey,
-                FontFamily = _appFont,
-                FontWeight = FontWeights.Bold,
-                FontSize = extraWide ? 6.2 : (wideBadge ? 7.1 : 8.0),
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center
-            };
+                item.BotHoverOverlayText = new TextBlock
+                {
+                    Text = item.ExpandedHoverKey,
+                    FontFamily = _appFont,
+                    FontWeight = FontWeights.ExtraBold,
+                    FontSize = _physicalKeycaps ? 5.9 : 5.8,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                TextOptions.SetTextFormattingMode(item.BotHoverOverlayText, TextFormattingMode.Display);
+                TextOptions.SetTextRenderingMode(item.BotHoverOverlayText, TextRenderingMode.ClearType);
 
-            item.KeyBadge = new Border
-            {
-                CornerRadius = new CornerRadius(3),
-                Padding = extraWide ? new Thickness(1.5, 0.3, 1.5, 0.3) : (wideBadge ? new Thickness(2.0, 0.3, 2.0, 0.3) : new Thickness(3.0, 0.3, 3.0, 0.3)),
-                HorizontalAlignment = HorizontalAlignment.Left,
-                VerticalAlignment = VerticalAlignment.Center,
-                Child = item.KeyText
-            };
-
-            // Top row: Key badge (e.g. C+1) + crisp 14x14 AI icon directly in the top-right beside it!
-            var topRow = new Grid { Margin = new Thickness(0.5, 0, 0.5, 1.0), Height = 14 };
-            item.TopRow = topRow;
-            topRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            topRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-            Grid.SetColumn(item.KeyBadge, 0);
-            topRow.Children.Add(item.KeyBadge);
+                var botVb = new Viewbox
+                {
+                    Stretch = Stretch.Uniform,
+                    StretchDirection = StretchDirection.DownOnly,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Child = item.BotHoverOverlayText
+                };
+                item.BotHoverOverlaySlot = new Border
+                {
+                    Height = _physicalKeycaps ? 11.2 : 10.2,
+                    VerticalAlignment = VerticalAlignment.Bottom,
+                    Padding = new Thickness(3.0, 0, 3.0, _physicalKeycaps ? 0.6 : 0.4),
+                    IsHitTestVisible = false,
+                    Visibility = Visibility.Collapsed,
+                    Child = botVb
+                };
+            }
 
             bool isPixelIcon;
             var iconBmp = ResolveIconForSound(item.SoundName, item.TabName, out isPixelIcon);
-            if (iconBmp != null)
-            {
-                var iconImg = new Image
-                {
-                    Source = iconBmp,
-                    Width = 14,
-                    Height = 14,
-                    HorizontalAlignment = HorizontalAlignment.Right,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Margin = new Thickness(1.5, 0, 0, 0),
-                    SnapsToDevicePixels = true
-                };
-                RenderOptions.SetBitmapScalingMode(iconImg, isPixelIcon ? BitmapScalingMode.NearestNeighbor : BitmapScalingMode.HighQuality);
-                Grid.SetColumn(iconImg, 1);
-                topRow.Children.Add(iconImg);
-                item.IconImage = iconImg;
-            }
-
-            item.NameText = new TextBlock
-            {
-                Text = GetDisplayLabel(item),
-                FontFamily = _appFont,
-                FontWeight = FontWeights.SemiBold,
-                FontSize = 7.2,
-                TextAlignment = TextAlignment.Center,
-                TextWrapping = TextWrapping.Wrap,
-                TextTrimming = TextTrimming.CharacterEllipsis,
-                LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
-                LineHeight = 8.0,
-                MaxHeight = 16.5,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center
-            };
 
             item.ProgressFill = new Border
             {
-                Height = 2.0,
+                Height = _physicalKeycaps ? 2.4 : 2.0,
                 Width = 0,
-                CornerRadius = new CornerRadius(1),
+                CornerRadius = new CornerRadius(_physicalKeycaps ? 1.2 : 1.0),
                 Background = BrushFromHex("#FFFFFF", 205),
                 HorizontalAlignment = HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Bottom,
+                Margin = _physicalKeycaps ? new Thickness(4.0, 0, 4.0, 2.0) : new Thickness(0),
                 Visibility = Visibility.Collapsed
             };
 
-            var innerGrid = new Grid();
-            if (_compactLayeredTiles)
+            Grid innerGrid;
+            if (_physicalKeycaps)
             {
-                // Compact hover-flip chip: clean [key + icon] at rest; flips smoothly to crisp sound name on hover or playback!
-                topRow.VerticalAlignment = VerticalAlignment.Center;
-                topRow.Margin = new Thickness(2.0, 0, 2.0, 0);
-                item.NameText.Margin = new Thickness(2.5, 0.5, 2.5, 0.5);
-                item.NameText.IsHitTestVisible = false;
-                innerGrid.Children.Add(topRow);
-                innerGrid.Children.Add(item.NameText);
-            }
-            else
-            {
-                var stack = new StackPanel
+                item.IsPhysicalKeycap = true;
+                item.KeyText = new TextBlock
+                {
+                    Text = (item.ShortKey ?? "").ToUpperInvariant(),
+                    FontFamily = _appFont,
+                    FontWeight = FontWeights.ExtraBold,
+                    FontSize = extraWide ? 6.3 : (wideBadge ? 7.0 : 7.8),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                TextOptions.SetTextFormattingMode(item.KeyText, TextFormattingMode.Display);
+                TextOptions.SetTextRenderingMode(item.KeyText, TextRenderingMode.ClearType);
+
+                item.NameText = new TextBlock
+                {
+                    Text = dispLabel.ToUpperInvariant(),
+                    FontFamily = _appFont,
+                    FontWeight = FontWeights.Bold,
+                    FontSize = 6.3,
+                    TextAlignment = TextAlignment.Center,
+                    TextWrapping = TextWrapping.Wrap,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                    LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+                    LineHeight = 7.6,
+                    MaxHeight = 15.8,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                TextOptions.SetTextFormattingMode(item.NameText, TextFormattingMode.Display);
+
+                var wallCanvas = new Canvas { IsHitTestVisible = false };
+                item.KeycapWallCanvas = wallCanvas;
+                item.KeycapTopWall = new Polygon { IsHitTestVisible = false };
+                item.KeycapLeftWall = new Polygon { IsHitTestVisible = false };
+                item.KeycapRightWall = new Polygon { IsHitTestVisible = false };
+                item.KeycapBotWall = new Polygon { IsHitTestVisible = false };
+                item.KeycapMiterTL = new Line { StrokeThickness = 0.85, IsHitTestVisible = false };
+                item.KeycapMiterTR = new Line { StrokeThickness = 0.85, IsHitTestVisible = false };
+                item.KeycapMiterBL = new Line { StrokeThickness = 0.85, IsHitTestVisible = false };
+                item.KeycapMiterBR = new Line { StrokeThickness = 0.85, IsHitTestVisible = false };
+                item.KeycapSpecLine = new Line { StrokeThickness = 1.0, IsHitTestVisible = false };
+
+                wallCanvas.Children.Add(item.KeycapTopWall);
+                wallCanvas.Children.Add(item.KeycapLeftWall);
+                wallCanvas.Children.Add(item.KeycapRightWall);
+                wallCanvas.Children.Add(item.KeycapBotWall);
+                wallCanvas.Children.Add(item.KeycapMiterTL);
+                wallCanvas.Children.Add(item.KeycapMiterTR);
+                wallCanvas.Children.Add(item.KeycapMiterBL);
+                wallCanvas.Children.Add(item.KeycapMiterBR);
+                wallCanvas.Children.Add(item.KeycapSpecLine);
+
+                item.KeycapTopSlot = new Border
+                {
+                    Height = 12.0,
+                    VerticalAlignment = VerticalAlignment.Top,
+                    Child = item.KeyText
+                };
+
+                var dishSp = new StackPanel
                 {
                     Orientation = Orientation.Vertical,
                     VerticalAlignment = VerticalAlignment.Center,
-                    HorizontalAlignment = HorizontalAlignment.Stretch,
-                    Margin = new Thickness(1.5, 1.2, 1.5, 2.0)
+                    HorizontalAlignment = HorizontalAlignment.Center
                 };
-                stack.Children.Add(topRow);
-                stack.Children.Add(item.NameText);
-                innerGrid.Children.Add(stack);
-            }
-            innerGrid.Children.Add(item.ProgressFill);
+                if (iconBmp != null)
+                {
+                    var iconImg = new Image
+                    {
+                        Source = iconBmp,
+                        Width = 14,
+                        Height = 14,
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Margin = new Thickness(0, 0, 0, 2.0),
+                        SnapsToDevicePixels = true
+                    };
+                    RenderOptions.SetBitmapScalingMode(iconImg, isPixelIcon ? BitmapScalingMode.NearestNeighbor : BitmapScalingMode.HighQuality);
+                    dishSp.Children.Add(iconImg);
+                    item.IconImage = iconImg;
+                }
+                dishSp.Children.Add(item.NameText);
 
-            string durStr = (item.DurationMs / 1000.0).ToString("0.0") + "s";
-            string volStr = Math.Abs(item.ClipVolume - 1.0) > 0.02 ? ("  •  Vol " + ((int)Math.Round(item.ClipVolume * 100)) + "%") : "";
-            string catStr = string.IsNullOrWhiteSpace(item.TabName) ? "" : ("  [" + item.TabName + "]");
+                item.KeycapDish = new Border
+                {
+                    CornerRadius = new CornerRadius(3.5),
+                    BorderThickness = new Thickness(0.85),
+                    Padding = new Thickness(2.0, 1.5, 2.0, 1.5),
+                    Child = dishSp
+                };
+
+                innerGrid = new Grid();
+                item.KeycapCanvasHost = innerGrid;
+                innerGrid.Children.Add(wallCanvas);
+                innerGrid.Children.Add(item.KeycapTopSlot);
+                innerGrid.Children.Add(item.KeycapDish);
+                if (item.BotHoverOverlaySlot != null) innerGrid.Children.Add(item.BotHoverOverlaySlot);
+                innerGrid.Children.Add(item.ProgressFill);
+
+                var capForLayout = item;
+                innerGrid.SizeChanged += (s, e) => LayoutPhysicalKeycapGeometry(capForLayout);
+            }
+            else
+            {
+                item.KeyText = new TextBlock
+                {
+                    Text = item.ShortKey,
+                    FontFamily = _appFont,
+                    FontWeight = FontWeights.Bold,
+                    FontSize = extraWide ? 6.2 : (wideBadge ? 7.1 : 8.0),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+
+                item.KeyBadge = new Border
+                {
+                    CornerRadius = new CornerRadius(3),
+                    Padding = extraWide ? new Thickness(1.5, 0.3, 1.5, 0.3) : (wideBadge ? new Thickness(2.0, 0.3, 2.0, 0.3) : new Thickness(3.0, 0.3, 3.0, 0.3)),
+                    HorizontalAlignment = HorizontalAlignment.Left,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Child = item.KeyText
+                };
+
+                // Top row: Key badge (e.g. C+1) + crisp 14x14 AI icon directly in the top-right beside it!
+                var topRow = new Grid { Margin = new Thickness(0.5, 0, 0.5, 1.0), Height = 14 };
+                item.TopRow = topRow;
+                topRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                topRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+                Grid.SetColumn(item.KeyBadge, 0);
+                topRow.Children.Add(item.KeyBadge);
+
+                if (iconBmp != null)
+                {
+                    var iconImg = new Image
+                    {
+                        Source = iconBmp,
+                        Width = 14,
+                        Height = 14,
+                        HorizontalAlignment = HorizontalAlignment.Right,
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Margin = new Thickness(1.5, 0, 0, 0),
+                        SnapsToDevicePixels = true
+                    };
+                    RenderOptions.SetBitmapScalingMode(iconImg, isPixelIcon ? BitmapScalingMode.NearestNeighbor : BitmapScalingMode.HighQuality);
+                    Grid.SetColumn(iconImg, 1);
+                    topRow.Children.Add(iconImg);
+                    item.IconImage = iconImg;
+                }
+
+                item.NameText = new TextBlock
+                {
+                    Text = dispLabel,
+                    FontFamily = _appFont,
+                    FontWeight = FontWeights.SemiBold,
+                    FontSize = 7.2,
+                    TextAlignment = TextAlignment.Center,
+                    TextWrapping = TextWrapping.Wrap,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                    LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+                    LineHeight = 8.0,
+                    MaxHeight = 16.5,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+
+                innerGrid = new Grid();
+                if (_compactLayeredTiles)
+                {
+                    // Compact hover-flip chip: clean [key + icon] at rest; flips smoothly to crisp sound name on hover or playback!
+                    topRow.VerticalAlignment = VerticalAlignment.Center;
+                    topRow.Margin = new Thickness(2.0, 0, 2.0, 0);
+                    item.NameText.Margin = new Thickness(2.5, 0.5, 2.5, 0.5);
+                    item.NameText.IsHitTestVisible = false;
+                    innerGrid.Children.Add(topRow);
+                    innerGrid.Children.Add(item.NameText);
+                }
+                else
+                {
+                    var stack = new StackPanel
+                    {
+                        Orientation = Orientation.Vertical,
+                        VerticalAlignment = VerticalAlignment.Center,
+                        HorizontalAlignment = HorizontalAlignment.Stretch,
+                        Margin = new Thickness(1.5, 1.2, 1.5, 2.0)
+                    };
+                    stack.Children.Add(topRow);
+                    stack.Children.Add(item.NameText);
+                    innerGrid.Children.Add(stack);
+                }
+                if (item.BotHoverOverlaySlot != null && !_compactLayeredTiles)
+                    innerGrid.Children.Add(item.BotHoverOverlaySlot);
+                innerGrid.Children.Add(item.ProgressFill);
+            }
+
             item.Card = new Border
             {
-                CornerRadius = new CornerRadius(5),
+                CornerRadius = new CornerRadius(_physicalKeycaps ? 6.2 : 5.0),
                 BorderThickness = new Thickness(1),
-                Height = 37.5,
-                Margin = new Thickness(1.2),
+                Height = _physicalKeycaps ? 60.0 : 37.5,
+                Margin = new Thickness(_physicalKeycaps ? 1.6 : 1.2),
                 ClipToBounds = true,
                 AllowDrop = true,
                 Cursor = _clickToPlay ? Cursors.Hand : Cursors.Arrow,
-                ToolTip = string.Format("{0}  →  {1}  ({2}){3}{4}  (Right-click for options)", item.DisplayKey, GetDisplayLabel(item), durStr, volStr, catStr),
                 Child = innerGrid
             };
             var capturedItem = item;
@@ -4342,7 +4801,7 @@ namespace KeyHUD
             item.Card.MouseEnter += (s, e) =>
             {
                 capturedItem.IsHovered = true;
-                if (_clickToPlay || _compactLayeredTiles) ApplyCardVisualState(capturedItem);
+                ApplyCardVisualState(capturedItem);
                 SetHoveredComboItem(capturedItem);
             };
             item.Card.MouseLeave += (s, e) =>
@@ -4582,7 +5041,7 @@ namespace KeyHUD
                         if (_earCheckPlaying)
                         {
                             _earCheckPlaying = false;
-                            _countLabel.Text = "(" + _items.Count + ")";
+                            _countLabel.Text = FormatCountHeader();
                             _countLabel.Foreground = BrushFromHex(_theme.MutedFg);
                         }
                     }));
@@ -4693,9 +5152,10 @@ namespace KeyHUD
                 {
                     if (!string.IsNullOrEmpty(err)) { ShowHeaderStatus("Restore err", "#F87171", 3500); return; }
                     _iconCache.Clear();
+                    LoadUiState();
+                    SoundboardLibrary.ActiveProfile = _activeProfile;
                     LoadAssignedPackIcons();
                     LoadCustomLabels();
-                    LoadUiState();
                     _board = SoundboardLibrary.LoadOrMigrate();
                     LoadKeybinds();
                     ApplyTheme();
@@ -4774,7 +5234,7 @@ namespace KeyHUD
                         _customLabels.Remove(norm);
                     else
                         _customLabels[norm] = entered;
-                    item.NameText.Text = GetDisplayLabel(item);
+                    item.NameText.Text = item.IsPhysicalKeycap ? (GetDisplayLabel(item) ?? "").ToUpperInvariant() : GetDisplayLabel(item);
                     MarkUnsavedEdits();
                     ShowHeaderStatus("Renamed (unsaved)", "#38BDF8", 2200);
                 }
@@ -5528,15 +5988,30 @@ namespace KeyHUD
         {
             if (item == null || item.KeyText == null || item.NameText == null || item.Card == null) return;
             int keyLen = item.ShortKey != null ? item.ShortKey.Length : 0;
-            double baseKeyFz = keyLen >= 8 ? 6.2 : (keyLen >= 6 ? 7.1 : 8.0);
             double scale = _cardFontScale;
 
-            item.KeyText.FontSize = baseKeyFz * scale;
+            if (item.IsPhysicalKeycap)
+            {
+                double baseKeyFz = keyLen >= 8 ? 6.3 : (keyLen >= 6 ? 7.0 : 7.8);
+                item.KeyText.FontSize = baseKeyFz * Math.Max(0.88, Math.Min(1.22, scale));
+                item.NameText.FontSize = 6.3 * scale;
+                double lineH = 7.6 * scale;
+                double maxNameH = lineH * 2.08;
+                item.NameText.LineHeight = lineH;
+                item.NameText.MaxHeight = maxNameH;
+                double sqH = Math.Round(Math.Max(56.0, 60.0 * Math.Max(0.92, scale)), 1);
+                item.Card.Height = sqH;
+                LayoutPhysicalKeycapGeometry(item);
+                return;
+            }
+
+            double stdBaseKeyFz = keyLen >= 8 ? 6.2 : (keyLen >= 6 ? 7.1 : 8.0);
+            item.KeyText.FontSize = stdBaseKeyFz * scale;
             item.NameText.FontSize = 7.2 * scale;
-            double lineH = 8.0 * scale;
-            double maxNameH = lineH * 2.06;
-            item.NameText.LineHeight = lineH;
-            item.NameText.MaxHeight = maxNameH;
+            double stdLineH = 8.0 * scale;
+            double stdMaxNameH = stdLineH * 2.06;
+            item.NameText.LineHeight = stdLineH;
+            item.NameText.MaxHeight = stdMaxNameH;
 
             double topRowH = Math.Max(14.0, Math.Round(14.0 * scale, 1));
             if (item.TopRow != null) item.TopRow.Height = topRowH;
@@ -5548,7 +6023,7 @@ namespace KeyHUD
             }
             else
             {
-                double calcH = Math.Round(5.2 + topRowH + maxNameH, 1);
+                double calcH = Math.Round(5.2 + topRowH + stdMaxNameH, 1);
                 item.Card.Height = Math.Max(34.0, scale <= 1.08 ? 37.5 : calcH);
             }
         }
@@ -5711,6 +6186,14 @@ namespace KeyHUD
                         foreach (string cfgName in new[] { "soundboard.json", "keyhud_ui.json", "keyhud_icons.json", "keyhud_labels.json", "sync_state.json" })
                             addFile(System.IO.Path.Combine(appDataHud, cfgName), "Config/" + cfgName);
 
+                        for (int pSlot = 2; pSlot <= SoundboardLibrary.ProfileCount; pSlot++)
+                        {
+                            string pDir = SoundboardLibrary.GetProfileDir(pSlot);
+                            if (!Directory.Exists(pDir)) continue;
+                            foreach (string pCfg in new[] { "soundboard.json", "keyhud_icons.json", "keyhud_labels.json", "sync_state.json" })
+                                addFile(System.IO.Path.Combine(pDir, pCfg), "Config/profiles/" + pSlot + "/" + pCfg);
+                        }
+
                         if (Directory.Exists(soundsDir))
                         {
                             foreach (string f in Directory.GetFiles(soundsDir))
@@ -5850,6 +6333,151 @@ namespace KeyHUD
                 "• Ctrl + Alt + H : Show / Hide HUD anytime\n"
               + "• Ctrl + Alt + L : Toggle Ghost / Game Lock\n"
               + "• Shift + Backspace : Stop playing sound immediately");
+
+            addSec("MACRO PROFILES (1 • 2 • 3 • 4)",
+                "Switch between 4 completely separate soundboard & macro setups without wiping your main board! Profile 1 is your main board; Profiles 2–4 each keep their own sounds, categories, macros, custom names & icons — while preserving your audio routing, theme & HUD layout across all 4. Click a number to switch anytime, or right-click any number to copy your current profile into that slot (great for experimenting!) or clear that slot.");
+
+            var profileRow = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 5, 0, 3)
+            };
+            var profileBoxes = new Border[SoundboardLibrary.ProfileCount];
+            var profileNums = new TextBlock[SoundboardLibrary.ProfileCount];
+            var profileHoverFlags = new bool[SoundboardLibrary.ProfileCount];
+            var profileStatusTxt = new TextBlock
+            {
+                FontFamily = _appFont,
+                FontSize = 7.9,
+                Foreground = BrushFromHex(_theme.MutedFg, 210),
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(8, 0, 0, 0)
+            };
+
+            Action refreshProfileSlots = () =>
+            {
+                for (int idx = 0; idx < SoundboardLibrary.ProfileCount; idx++)
+                {
+                    int slot = idx + 1;
+                    bool isAct = (slot == _activeProfile);
+                    bool isHov = profileHoverFlags[idx];
+                    int cnt = isAct ? _items.Count : SoundboardLibrary.CountProfileSounds(slot);
+                    profileBoxes[idx].Background = isAct
+                        ? BrushFromHex(_theme.FrameBorder, 85)
+                        : (isHov ? BrushFromHex(_theme.FrameBorder, 38) : new SolidColorBrush(Color.FromArgb(190, _theme.KbRgb.R, _theme.KbRgb.G, _theme.KbRgb.B)));
+                    profileBoxes[idx].BorderBrush = isAct
+                        ? BrushFromHex(_theme.FrameBorder, 245)
+                        : (isHov ? BrushFromHex(_theme.FrameBorder, 185) : BrushFromHex(_theme.FrameBorder, 90));
+                    profileBoxes[idx].BorderThickness = new Thickness(isAct ? 1.35 : 0.9);
+                    profileNums[idx].Foreground = isAct
+                        ? Brushes.White
+                        : (isHov ? BrushFromHex(_theme.TitleFg) : BrushFromHex(_theme.MutedFg, 215));
+                    profileBoxes[idx].ToolTip = "Profile " + slot + " — " + cnt + (cnt == 1 ? " sound" : " sounds")
+                        + (isAct ? " (Active — right-click to clear)" : " (Click to switch  •  Right-click to copy current here or clear)");
+                }
+                profileStatusTxt.Text = "Active: Profile " + _activeProfile + "  (" + _items.Count + (_items.Count == 1 ? " clip)" : " clips)");
+            };
+
+            for (int i = 0; i < SoundboardLibrary.ProfileCount; i++)
+            {
+                int slotNum = i + 1;
+                int slotIdx = i;
+                var numTxt = new TextBlock
+                {
+                    Text = slotNum.ToString(CultureInfo.InvariantCulture),
+                    FontFamily = _appFont,
+                    FontSize = 9.0,
+                    FontWeight = FontWeights.Bold,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                var box = new Border
+                {
+                    Width = 24,
+                    Height = 20,
+                    CornerRadius = new CornerRadius(4.5),
+                    Margin = new Thickness(0, 0, 5, 0),
+                    Cursor = Cursors.Hand,
+                    Child = numTxt
+                };
+                profileBoxes[slotIdx] = box;
+                profileNums[slotIdx] = numTxt;
+
+                box.MouseEnter += (s, e) => { profileHoverFlags[slotIdx] = true; refreshProfileSlots(); };
+                box.MouseLeave += (s, e) => { profileHoverFlags[slotIdx] = false; refreshProfileSlots(); };
+                box.MouseLeftButtonDown += (s, e) =>
+                {
+                    e.Handled = true;
+                    if (slotNum != _activeProfile)
+                    {
+                        SwitchProfile(slotNum, dlg);
+                        refreshProfileSlots();
+                    }
+                };
+                box.MouseRightButtonUp += (s, e) =>
+                {
+                    e.Handled = true;
+                    var pcm = new ContextMenu { PlacementTarget = box, Placement = PlacementMode.Top };
+                    if (slotNum != _activeProfile)
+                    {
+                        var miSwitch = new MenuItem { Header = "Switch to Profile " + slotNum };
+                        miSwitch.Click += (ms, me) => { SwitchProfile(slotNum, dlg); refreshProfileSlots(); };
+                        pcm.Items.Add(miSwitch);
+
+                        var miClone = new MenuItem { Header = "Copy Profile " + _activeProfile + " → Profile " + slotNum };
+                        miClone.Click += (ms, me) =>
+                        {
+                            if (_hasUnsavedEdits) CommitPendingEdits(false);
+                            else if (_board != null) { SoundboardLibrary.Save(_board); SaveAssignedPackIcons(); SaveCustomLabels(); }
+                            SoundboardLibrary.CloneProfile(_activeProfile, slotNum);
+                            refreshProfileSlots();
+                            ShowHeaderStatus("Copied → P" + slotNum, "#4ADE80", 2200);
+                        };
+                        pcm.Items.Add(miClone);
+                        pcm.Items.Add(new Separator());
+                    }
+                    var miClear = new MenuItem { Header = "Clear Profile " + slotNum + "..." };
+                    miClear.Click += (ms, me) =>
+                    {
+                        dlg.Topmost = false;
+                        try
+                        {
+                            var ans = MessageBox.Show(dlg,
+                                "Clear all sound bindings, labels & icon overrides in Profile " + slotNum + "?\n\nYour other profiles and actual audio files on disk will NOT be touched.",
+                                "Clear Profile " + slotNum, MessageBoxButton.YesNo, MessageBoxImage.Warning);
+                            if (ans == MessageBoxResult.Yes)
+                            {
+                                SoundboardLibrary.ClearProfile(slotNum);
+                                if (slotNum == _activeProfile)
+                                {
+                                    StopAllPlayback();
+                                    _stagedIconSources.Clear();
+                                    _assignedPackIcons.Clear();
+                                    _usedIconHistory.Clear();
+                                    _customLabels.Clear();
+                                    _iconCache.Clear();
+                                    _hasUnsavedEdits = false;
+                                    UpdateSaveButtonVisual();
+                                    _board = SoundboardLibrary.LoadOrMigrate();
+                                    LoadKeybinds();
+                                    ApplyTheme();
+                                }
+                                refreshProfileSlots();
+                                ShowHeaderStatus("Cleared P" + slotNum, "#FBBF24", 2200);
+                            }
+                        }
+                        finally { dlg.Topmost = true; }
+                    };
+                    pcm.Items.Add(miClear);
+                    pcm.IsOpen = true;
+                };
+                profileRow.Children.Add(box);
+            }
+            profileRow.Children.Add(profileStatusTxt);
+            refreshProfileSlots();
+            body.Children.Add(profileRow);
 
             addSec("SUPPORT KEY HUD",
                 "Key HUD is 100% free & open-source. If it's made your sessions more fun, you can toss a tip on Ko-fi!");
@@ -6149,16 +6777,78 @@ namespace KeyHUD
             };
             compactRow.Children.Add(clCheckBox);
             compactRow.Children.Add(clLabel);
+
+            // Option for 3D Square Mechanical Physical Keycaps (ALL CAPS, macro on top sloped bezel, icon + label centered in concave dish!)
+            var pkCheckMark = new TextBlock
+            {
+                Text = "✓",
+                FontFamily = _appFont,
+                FontSize = 7.5,
+                FontWeight = FontWeights.Bold,
+                Foreground = BrushFromHex(_theme.MutedFg, 225),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Visibility = _physicalKeycaps ? Visibility.Visible : Visibility.Collapsed
+            };
+
             compactRow.MouseLeftButtonDown += (s, e) =>
             {
                 e.Handled = true;
                 _compactLayeredTiles = !_compactLayeredTiles;
+                if (_compactLayeredTiles) _physicalKeycaps = false;
                 clCheckMark.Visibility = _compactLayeredTiles ? Visibility.Visible : Visibility.Collapsed;
+                pkCheckMark.Visibility = _physicalKeycaps ? Visibility.Visible : Visibility.Collapsed;
                 LoadKeybinds();
                 ApplyTheme();
                 SaveUiState();
             };
             body.Children.Add(compactRow);
+
+            addSec("PHYSICAL KEYCAPS MODE",
+                "Turn every sound tile into a chunky 3D square mechanical keycap — tiny ALL-CAPS macro printed on the sloped top bezel, centered icon + crisp ALL-CAPS label inside the concave key dish, with physical press-down & RGB glow when playing! Saves between sessions.");
+
+            var keycapRow = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 4, 0, 2),
+                Cursor = Cursors.Hand
+            };
+            var pkCheckBox = new Border
+            {
+                Width = 10.5,
+                Height = 10.5,
+                CornerRadius = new CornerRadius(2),
+                BorderThickness = new Thickness(1),
+                BorderBrush = BrushFromHex(_theme.MutedFg, 160),
+                Background = Brushes.Transparent,
+                Margin = new Thickness(0, 0, 5, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = pkCheckMark
+            };
+            var pkLabel = new TextBlock
+            {
+                Text = "Physical Keycaps (3D square keys, ALL CAPS)",
+                FontFamily = _appFont,
+                FontSize = 8.0,
+                Foreground = BrushFromHex(_theme.MutedFg, 195),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            keycapRow.Children.Add(pkCheckBox);
+            keycapRow.Children.Add(pkLabel);
+            keycapRow.MouseLeftButtonDown += (s, e) =>
+            {
+                e.Handled = true;
+                _physicalKeycaps = !_physicalKeycaps;
+                if (_physicalKeycaps) _compactLayeredTiles = false;
+                pkCheckMark.Visibility = _physicalKeycaps ? Visibility.Visible : Visibility.Collapsed;
+                clCheckMark.Visibility = _compactLayeredTiles ? Visibility.Visible : Visibility.Collapsed;
+                LoadKeybinds();
+                ApplyTheme();
+                SaveUiState();
+            };
+            body.Children.Add(keycapRow);
 
             // Secret Factory Reset section dutifully documented right at the bottom of ReadMe.MD!
             addSec("SECRET FACTORY RESET",
@@ -6307,6 +6997,15 @@ namespace KeyHUD
                 }
                 try
                 {
+                    string profilesDir = System.IO.Path.Combine(appDir, "profiles");
+                    if (Directory.Exists(profilesDir))
+                        Directory.Delete(profilesDir, true);
+                }
+                catch { }
+                _activeProfile = 1;
+                SoundboardLibrary.ActiveProfile = 1;
+                try
+                {
                     if (Directory.Exists(_customIconCacheDir))
                         Directory.Delete(_customIconCacheDir, true);
                     Directory.CreateDirectory(_customIconCacheDir);
@@ -6342,6 +7041,7 @@ namespace KeyHUD
                 _showKeyboardDots = false;
                 _hideGhostButton = false;
                 _compactLayeredTiles = false;
+                _physicalKeycaps = false;
                 BuildSquareMiniKeyboard();
                 SetClickToPlay(false, false);
                 SetKeyboardVisible(true, false);
@@ -6521,6 +7221,92 @@ namespace KeyHUD
             RefreshKeyboard();
         }
 
+        private static string FormatFullVkName(int vk)
+        {
+            if (vk >= 48 && vk <= 57) return ((char)vk).ToString();
+            if (vk >= 65 && vk <= 90) return ((char)vk).ToString();
+            if (vk >= 96 && vk <= 105) return "Numpad " + (vk - 96);
+            if (vk >= 112 && vk <= 135) return "F" + (vk - 111);
+            switch (vk)
+            {
+                case 8: return "Backspace";
+                case 9: return "Tab";
+                case 13: return "Enter";
+                case 19: return "Pause";
+                case 20: return "Caps Lock";
+                case 27: return "Escape";
+                case 32: return "Space";
+                case 33: return "Page Up";
+                case 34: return "Page Down";
+                case 35: return "End";
+                case 36: return "Home";
+                case 37: return "Left Arrow";
+                case 38: return "Up Arrow";
+                case 39: return "Right Arrow";
+                case 40: return "Down Arrow";
+                case 44: return "Print Screen";
+                case 45: return "Insert";
+                case 46: return "Delete";
+                case 91:
+                case 92: return "Windows";
+                case 106: return "Numpad *";
+                case 107: return "Numpad +";
+                case 109: return "Numpad -";
+                case 110: return "Numpad .";
+                case 111: return "Numpad /";
+                case 144: return "Num Lock";
+                case 145: return "Scroll Lock";
+                default: return SoundboardLibrary.VkToReadableName(vk);
+            }
+        }
+
+        private static string FormatFullKeyCombo(KeybindItem item)
+        {
+            if (item == null) return "";
+            if (item.RawKeys != null && item.RawKeys.Length > 0)
+            {
+                var mods = new List<string>();
+                var prims = new List<string>();
+                foreach (int k in item.RawKeys)
+                {
+                    if (k == 17 || k == 162 || k == 163) { if (!mods.Contains("Ctrl")) mods.Add("Ctrl"); }
+                    else if (k == 16 || k == 160 || k == 161) { if (!mods.Contains("Shift")) mods.Add("Shift"); }
+                    else if (k == 18 || k == 164 || k == 165) { if (!mods.Contains("Alt")) mods.Add("Alt"); }
+                    else prims.Add(FormatFullVkName(k));
+                }
+                if (mods.Count > 0 || prims.Count > 0)
+                    return string.Join(" + ", mods.Concat(prims));
+            }
+
+            string raw = !string.IsNullOrWhiteSpace(item.DisplayKey) ? item.DisplayKey : (item.ShortKey ?? "");
+            if (string.IsNullOrWhiteSpace(raw)) return "";
+            var parts = raw.Split(new[] { '+' }, StringSplitOptions.RemoveEmptyEntries);
+            var expanded = new List<string>();
+            foreach (string p in parts)
+            {
+                string tok = p.Trim();
+                string up = tok.ToUpperInvariant();
+                if (up == "C" || up == "CTL" || up == "CTRL") expanded.Add("Ctrl");
+                else if (up == "S" || up == "SHF" || up == "SHIFT") expanded.Add("Shift");
+                else if (up == "A" || up == "ALT") expanded.Add("Alt");
+                else if (up == "PRNT" || up == "PRT" || up == "PRTSC" || up == "PRTSCN" || up == "SYS REQ" || up == "SYSREQ") expanded.Add("Print Screen");
+                else if (up == "PGUP" || up == "PG UP") expanded.Add("Page Up");
+                else if (up == "PGDN" || up == "PG DN") expanded.Add("Page Down");
+                else if (up == "INS") expanded.Add("Insert");
+                else if (up == "DEL") expanded.Add("Delete");
+                else if (up == "BKSP" || up == "BS") expanded.Add("Backspace");
+                else if (up == "ESC") expanded.Add("Escape");
+                else if (up == "UP") expanded.Add("Up Arrow");
+                else if (up == "DOWN") expanded.Add("Down Arrow");
+                else if (up == "LEFT") expanded.Add("Left Arrow");
+                else if (up == "RIGHT") expanded.Add("Right Arrow");
+                else if (up == "CAPS") expanded.Add("Caps Lock");
+                else if (up == "SCRLK") expanded.Add("Scroll Lock");
+                else expanded.Add(tok);
+            }
+            return string.Join(" + ", expanded);
+        }
+
         private void SetHoveredComboItem(KeybindItem item)
         {
             _hoveredCardItem = item;
@@ -6686,7 +7472,7 @@ namespace KeyHUD
                     double elapsedMs = (now - it.PlayStartUtc).TotalMilliseconds;
                     double pct = Math.Min(1.0, Math.Max(0.0, elapsedMs / Math.Max(300.0, it.DurationMs)));
                     double cardW = it.Card.ActualWidth;
-                    if (cardW > 10) it.ProgressFill.Width = cardW * pct;
+                    if (cardW > 10) it.ProgressFill.Width = (it.IsPhysicalKeycap ? Math.Max(0, cardW - 10.0) : cardW) * pct;
 
                     bool engineFinished = !engineActive && elapsedMs > 250.0;
                     bool safetyTimeout = now >= it.ExpectedEndUtc.AddSeconds(2.5) && !engineActive;
@@ -6751,6 +7537,12 @@ namespace KeyHUD
                 var ser = new JavaScriptSerializer();
                 var d = ser.DeserializeObject(File.ReadAllText(_uiStatePath, Encoding.UTF8)) as Dictionary<string, object>;
                 if (d == null) return;
+                if (d.ContainsKey("ActiveProfile"))
+                {
+                    int ap = Math.Max(1, Math.Min(SoundboardLibrary.ProfileCount, Convert.ToInt32(d["ActiveProfile"])));
+                    _activeProfile = ap;
+                    SoundboardLibrary.ActiveProfile = ap;
+                }
                 if (d.ContainsKey("ShowKeyboard"))
                 {
                     SetKeyboardVisible(Convert.ToBoolean(d["ShowKeyboard"]), false);
@@ -6839,6 +7631,11 @@ namespace KeyHUD
                 {
                     _compactLayeredTiles = Convert.ToBoolean(d["CompactLayeredTiles"]);
                 }
+                if (d.ContainsKey("PhysicalKeycaps"))
+                {
+                    _physicalKeycaps = Convert.ToBoolean(d["PhysicalKeycaps"]);
+                    if (_physicalKeycaps) _compactLayeredTiles = false;
+                }
                 if (d.ContainsKey("CollapsedTabs") && d["CollapsedTabs"] is object[])
                 {
                     _collapsedTabs.Clear();
@@ -6888,6 +7685,8 @@ namespace KeyHUD
                     { "ShowKeyboardDots", _showKeyboardDots },
                     { "HideGhostButton", _hideGhostButton },
                     { "CompactLayeredTiles", _compactLayeredTiles },
+                    { "PhysicalKeycaps", _physicalKeycaps },
+                    { "ActiveProfile", _activeProfile },
                     { "CollapsedTabs", _collapsedTabs.ToArray() }
                 };
                 File.WriteAllText(_uiStatePath, ser.Serialize(obj), new UTF8Encoding(false));
