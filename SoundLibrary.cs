@@ -444,14 +444,17 @@ namespace KeyHUD
                     "Stop All Sounds : " + FormatKeySequence(data.StopHotkey) + "  |  Single-Sound Mode: ON",
                     "============================================================"
                 };
-                foreach (var t in data.Tabs)
+                var ordered = data.Tabs
+                    .OrderByDescending(t => string.IsNullOrWhiteSpace(t.Name))
+                    .ThenByDescending(t => string.Equals(t.Name, "My Sounds", StringComparison.OrdinalIgnoreCase));
+                foreach (var t in ordered)
                 {
                     var bound = t.Sounds.Where(s => s.Hotkeys != null && s.Hotkeys.Length > 0)
                         .OrderBy(s => s.HotkeySequence, StringComparer.OrdinalIgnoreCase)
                         .ToList();
                     if (bound.Count == 0) continue;
                     lines.Add("");
-                    lines.Add("[" + t.Name + "]");
+                    lines.Add(string.IsNullOrWhiteSpace(t.Name) ? "[No Category]" : ("[" + t.Name + "]"));
                     foreach (var s in bound)
                         lines.Add(string.Format("  {0,-20} -> {1}", s.HotkeySequence, s.Name));
                 }
@@ -714,6 +717,52 @@ namespace KeyHUD
                 }
             }
             return false;
+        }
+
+        public static bool MoveSoundToCategory(SoundboardData data, int soundId, string targetCategoryName, bool persist = true)
+        {
+            if (data == null) return false;
+            string target = (targetCategoryName ?? "").Trim();
+
+            SoundTab srcTab = null;
+            SoundEntry entry = null;
+            foreach (var t in data.Tabs)
+            {
+                var found = t.Sounds.FirstOrDefault(s => s.Id == soundId);
+                if (found != null)
+                {
+                    srcTab = t;
+                    entry = found;
+                    break;
+                }
+            }
+            if (entry == null || srcTab == null) return false;
+
+            string srcName = (srcTab.Name ?? "").Trim();
+            if (string.Equals(srcName, target, StringComparison.OrdinalIgnoreCase)) return false;
+
+            srcTab.Sounds.Remove(entry);
+
+            SoundTab destTab = target.Length == 0
+                ? data.Tabs.FirstOrDefault(t => string.IsNullOrWhiteSpace(t.Name))
+                : data.Tabs.FirstOrDefault(t => string.Equals((t.Name ?? "").Trim(), target, StringComparison.OrdinalIgnoreCase));
+
+            if (destTab == null)
+            {
+                int nextTabId = data.Tabs.Count > 0 ? data.Tabs.Max(t => t.Id) + 1 : 0;
+                destTab = new SoundTab { Id = nextTabId, Name = target, Path = "" };
+                if (target.Length == 0) data.Tabs.Insert(0, destTab);
+                else data.Tabs.Add(destTab);
+            }
+
+            destTab.Sounds.Add(entry);
+
+            // Clean up any tab left empty after moving its last item out
+            if (srcTab.Sounds.Count == 0)
+                data.Tabs.Remove(srcTab);
+
+            if (persist) Save(data);
+            return true;
         }
 
         // === MULTI-APP IMPORTERS (Soundux, Soundpad .spl, EXP Soundboard .json) ===

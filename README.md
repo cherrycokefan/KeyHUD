@@ -11,12 +11,13 @@ A lightweight, **100% standalone** transparent Windows soundboard & live keybind
 - **100% Standalone Native Audio Engine** — Decodes `.mp3`, `.wav`, `.m4a`, `.aac`, `.wma`, and `.flac` using built-in Windows **MediaFoundation** and streams simultaneously via dual **WASAPI** to your **Headphones** + **Virtual Mic** (`VB-Cable` auto-detected).
 - **Single-Sound Mode + Live Visual Feedback** — Plays one sound at a time (no overlap), lights up the active tile with a real-time progress bar, pulses the top-left status dot live with PCM audio peaks, and supports **press same key again to stop**.
 - **Conflict-Free Auto-Binding** — Pulls new clips via drag-and-drop or the purple `⬇` button and assigns legible `Ctrl` / `Shift` macros after checking your board, OBS configs, and live Windows `RegisterHotKey` (falling back to `Alt` only once `Ctrl` & `Shift` keys are exhausted).
-- **Compact Live Mini Keyboard** — Shows real-time key presses (clean outer-border-only highlight) and bound key indicators, with a header toggle (`⌨`) that auto-shrinks the window and remembers its state across sessions.
-- **Ghost / Game Lock (`Ctrl + Alt + L`)** — Turns the HUD completely click-through so you can play games right underneath it, plus built-in **Pin Always on Top (`📌`)** and global **Show / Hide (`Ctrl + Alt + H`)**.
-- **Click Mode & Right-Click Tile Controls** — Enable `Click` to double-click tiles live, or right-click any tile for:
+- **Compact Live Mini Keyboard** — Shows real-time key presses (clean outer-border-only highlight) and highlights any hovered bind's exact key combo in a matching keyboard shade, with a header toggle (`⌨`) that auto-shrinks the window and remembers its state across sessions.
+- **Ghost / Game Lock (`Ctrl + Alt + L`)** — Turns the HUD completely click-through so you can play games right underneath it (with an option in `ReadMe.MD` to auto-hide the button until locked), plus built-in **Pin Always on Top (`📌`)** and global **Show / Hide (`Ctrl + Alt + H`)**.
+- **Click Mode, Compact Flip Chips & Right-Click Controls** — Enable `Click` to double-click tiles live, switch on **Compact Flip Chips** in `ReadMe.MD` for slim `[key + icon]` micro-chips that flip to the sound name on hover/play, or right-click any tile for:
   - **Local Ear-Check** *(private headphones-only preview — never sent to your mic)*
   - **Change Keybind** *(live key capture with free macro suggestions)*
   - **Clip Volume** (`25%` – `150%`)
+  - **Category** *(move to any category, create a new one, or pick **No Category (Top List)** to display headerless at the top)*
   - **Rename Label**, **Re-roll Random Icon**, **Upload / Pick Custom Icon** *(bit-exact `≤14×14` pixel icons or automatic `14×14` fit)*, and **Remove**
   - Conditional **Save** button with an unsaved-changes prompt on exit
 - **Themes, Transparency & Secrets** — Includes 4 built-in themes (**Cyber**, **Japan**, **Emerald**, **Amber**), 14-step snapped tile font scaling, smooth transparency slider, `.zip` profile backup/restore, multi-app migration (**Soundux**, **Soundpad `.spl`**, **EXP Soundboard `.json`**), and a few hidden Easter eggs tucked inside the HUD and `ReadMe.MD`.
@@ -27,7 +28,7 @@ A lightweight, **100% standalone** transparent Windows soundboard & live keybind
 
 1. Download **`KeyHUD-v1.0.0-win-x64.zip`** from the [Releases](../../releases) page and extract the folder anywhere (e.g., `Desktop\KeyHUD`).
 2. Run **`KeyHUD.exe`**.
-   > **Windows SmartScreen note:** Because the executable is not signed with a paid commercial certificate, Windows may show *"Windows protected your PC"* on first run. Click **More info → Run anyway** (or build directly from the C# source below in 1 second).
+   > **Windows SmartScreen / Antivirus note:** Because the executable is unsigned and uses Windows' global hotkey hook (`SetWindowsHookEx`) so macros work inside fullscreen games, SmartScreen or heuristic antivirus shields (like Bitdefender Advanced Threat Defense) may show a false positive on first run. Click **More info → Run anyway** (or add an exception), or inspect & compile directly from the clean C# source below in 1 second via `.\build.ps1`.
 3. **Drag & drop** `.mp3` / `.wav` / `.m4a` / `.flac` clips straight onto the window — Key HUD auto-assigns conflict-free macros and icons immediately.
 
 ### Routing Into VRChat / Discord (Optional)
