@@ -1,0 +1,18 @@
+# Build outputs & release archives
+*.exe
+*.pdb
+*.zip
+
+# Personal helper scripts & user data folders
+slice_icons.ps1
+slice_pack.ps1
+Sounds/
+Backups/
+Custom Icons/
+
+# Windows / IDE clutter
+Thumbs.db
+Desktop.ini
+.vs/
+*.user
+*.suo
