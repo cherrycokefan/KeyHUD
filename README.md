@@ -20,13 +20,14 @@ A lightweight, **100% standalone** transparent Windows soundboard & live keybind
   - **Category** *(move to any category, create a new one, or pick **No Category (Top List)** to display headerless at the top)*
   - **Rename Label**, **Re-roll Random Icon**, **Upload / Pick Custom Icon** *(bit-exact `≤14×14` pixel icons or automatic `14×14` fit)*, and **Remove**
   - Conditional **Save** button with an unsaved-changes prompt on exit
+- **Single-Box Cyber + DOS Startup & Post-Load Scatter FX** — Opens inside one seamless rounded window with a Cyber boot console, streaming black & blue block bar, low-tech `C:\KEYHUD>` DOS progress bar, and a 3-second diagonal cool-color flicker & scatter reveal behind the HUD.
 - **Themes, Transparency & Secrets** — Includes 4 built-in themes (**Cyber**, **Japan**, **Emerald**, **Amber**), 14-step snapped tile font scaling, smooth transparency slider, `.zip` profile backup/restore, multi-app migration (**Soundux**, **Soundpad `.spl`**, **EXP Soundboard `.json`**), and a few hidden Easter eggs tucked inside the HUD and `ReadMe.MD`.
 
 ---
 
-## Quick Start (Download Release)
+## Quick Start (Download)
 
-1. Download **`KeyHUD-v1.0.0-win-x64.zip`** from the [Releases](../../releases) page and extract the folder anywhere (e.g., `Desktop\KeyHUD`).
+1. Download **`KeyHUD`** from **[itch.io](https://cherrycokefan.itch.io/key-hud)** *(Pay What You Want — free or optional tip!)* or grab **`KeyHUD-v1.0.0-win-x64.zip`** from the [GitHub Releases](../../releases) page, and extract the folder anywhere (e.g., `Desktop\KeyHUD`).
 2. Run **`KeyHUD.exe`**.
    > **Windows SmartScreen / Antivirus note:** Because the executable is unsigned and uses Windows' global hotkey hook (`SetWindowsHookEx`) so macros work inside fullscreen games, SmartScreen or heuristic antivirus shields (like Bitdefender Advanced Threat Defense) may show a false positive on first run. Click **More info → Run anyway** (or add an exception), or inspect & compile directly from the clean C# source below in 1 second via `.\build.ps1`.
 3. **Drag & drop** `.mp3` / `.wav` / `.m4a` / `.flac` clips straight onto the window — Key HUD auto-assigns conflict-free macros and icons immediately.

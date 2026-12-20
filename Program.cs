@@ -521,6 +521,12 @@ namespace KeyHUD
         private TextBlock _clickLabel;
         private Border _clockPill;
         private TextBlock _clockText;
+        private Grid _shellGrid;
+        private Grid _mainHudGrid;
+        private Border _bootOverlay;
+        private bool _isBooting = false;
+        private DispatcherTimer _bootTimer;
+        private Stopwatch _bootSw;
 
         private static SolidColorBrush BrushFromHex(string hex, byte alpha = 255)
         {
@@ -553,7 +559,7 @@ namespace KeyHUD
             catch { }
         }
 
-        public HudWindow()
+        public HudWindow(bool showBootIntro = true)
         {
             Directory.CreateDirectory(SoundboardLibrary.AppDataDir);
             MigrateLegacyHudFile("keyhud_ui.json");
@@ -632,6 +638,7 @@ namespace KeyHUD
             ApplyTheme();
             SetupTrayIcon();
             SetupWatchersAndHooks();
+            if (showBootIntro) StartInPlaceBootIntro();
 
             Closing += (s, e) =>
             {
@@ -1693,8 +1700,718 @@ namespace KeyHUD
             rootGrid.Children.Add(_christmasFxCanvas);
             SizeChanged += (s, e) => { if (_theme != null && _theme.Id == "christmas") RebuildChristmasLights(); };
 
-            _rootBorder.Child = rootGrid;
+            _mainHudGrid = rootGrid;
+            _shellGrid = new Grid();
+            _shellGrid.Children.Add(_mainHudGrid);
+            _rootBorder.Child = _shellGrid;
             Content = _rootBorder;
+        }
+
+        private ImageSource LoadBestAppIconSource()
+        {
+            try
+            {
+                string exeLoc = Assembly.GetExecutingAssembly().Location;
+                string icoPath = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(exeLoc) ?? ".", "KeyHUD.ico");
+                if (File.Exists(icoPath))
+                {
+                    using (var fs = File.OpenRead(icoPath))
+                    {
+                        var dec = new IconBitmapDecoder(fs, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+                        var best = dec.Frames.OrderByDescending(f => f.PixelWidth).FirstOrDefault();
+                        if (best != null) { best.Freeze(); return best; }
+                    }
+                }
+                using (var ic = System.Drawing.Icon.ExtractAssociatedIcon(exeLoc))
+                {
+                    if (ic != null)
+                    {
+                        var src = System.Windows.Interop.Imaging.CreateBitmapSourceFromHIcon(
+                            ic.Handle, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+                        src.Freeze();
+                        return src;
+                    }
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        private static LinearGradientBrush MakeVertGrad(string topHex, string botHex, byte a = 255)
+        {
+            var c1 = (Color)ColorConverter.ConvertFromString(topHex); c1.A = a;
+            var c2 = (Color)ColorConverter.ConvertFromString(botHex); c2.A = a;
+            var g = new LinearGradientBrush(c1, c2, new Point(0, 0), new Point(0, 1));
+            g.Freeze();
+            return g;
+        }
+
+        private void StartInPlaceBootIntro()
+        {
+            _isBooting = true;
+            _mainHudGrid.Opacity = 0.0;
+            _mainHudGrid.IsHitTestVisible = false;
+            Opacity = 0.0;
+
+            bool hasMic = !string.IsNullOrWhiteSpace(_remoteDeviceId) && StandaloneAudioEngine.IsDeviceAvailable(_remoteDeviceId);
+            int clipCount = _items != null ? _items.Count : 0;
+            string[] bootMessages = new[]
+            {
+                "MediaFoundation + Dual WASAPI Audio Engine",
+                hasMic ? "Virtual Mic Route: CABLE Input Detected" : "Audio Output: Headphones Mode Ready",
+                clipCount > 0 ? ("Sound Library: " + clipCount + " Keybinds Indexed") : "Sound Library: Portable Board Ready",
+                "Loading HUD Themes & Visual Assets",
+                "Binding Global Low-Level Keyboard Hook"
+            };
+            double[] bootStartSec = new[] { 0.20, 1.45, 2.75, 4.10, 5.45 };
+            double[] bootDoneSec  = new[] { 1.35, 2.65, 4.00, 5.35, 6.75 };
+
+            const double fillStartSec = 0.22;
+            const double fillEndSec = 6.85;
+            const double holdCompleteUntilSec = 7.45;
+            const double crossfadeDurSec = 0.42;
+
+            var bUnfilled = BrushFromHex("#0A101D");
+            var bUnfilledStroke = BrushFromHex("#1E293B", 130);
+            var bBlueBlock = MakeVertGrad("#38BDF8", "#0284C7");
+            var bBlackBlock = MakeVertGrad("#10253B", "#050B14");
+            var bBlackStroke = BrushFromHex("#1D4ED8", 135);
+            var bLeadBlock = MakeVertGrad("#E0F2FE", "#38BDF8");
+            var bShimmerBlue = MakeVertGrad("#BAE6FD", "#38BDF8");
+            var bShimmerBlack = MakeVertGrad("#1D3E5E", "#0A1829");
+            var bCompleteFlash = MakeVertGrad("#F0F9FF", "#7DD3FC");
+            var leadGlow = new DropShadowEffect { Color = (Color)ColorConverter.ConvertFromString("#38BDF8"), BlurRadius = 11, ShadowDepth = 0, Opacity = 0.85 };
+            leadGlow.Freeze();
+
+            var bTagOkBlue = BrushFromHex("#38BDF8");
+            var bTagOkGreen = BrushFromHex("#4ADE80");
+            var bTagWaitBright = BrushFromHex("#E0F2FE");
+            var bTagWaitDim = BrushFromHex("#5EA8FF");
+            var bTextDone = BrushFromHex("#CBD5E1");
+            var bTextActive = BrushFromHex("#F8FAFC");
+            var bDosGray = BrushFromHex("#94A3B8");
+            var bDosFillIdle = BrushFromHex("#CBD5E1");
+
+            var cons = new FontFamily("Consolas");
+            var appIcon = LoadBestAppIconSource();
+
+            // Same-box boot overlay filling _rootBorder cleanly edge-to-edge
+            var bgGrad = new LinearGradientBrush(
+                Color.FromArgb(250, 8, 12, 23),
+                Color.FromArgb(250, 13, 22, 40),
+                new Point(0, 0), new Point(1, 1));
+            bgGrad.Freeze();
+
+            _bootOverlay = new Border
+            {
+                Margin = new Thickness(-8, -6, -8, -6),
+                CornerRadius = new CornerRadius(9),
+                Background = bgGrad,
+                ClipToBounds = true
+            };
+            // Draggable during boot, NO click-to-skip!
+            _bootOverlay.MouseLeftButtonDown += (s, e) =>
+            {
+                if (e.ButtonState == MouseButtonState.Pressed) { try { DragMove(); SaveUiState(); } catch { } }
+            };
+
+            var ovGrid = new Grid();
+            // Top subtle glowing cyber-blue accent bar along the inside top edge of the box
+            var topAccent = new Border
+            {
+                Height = 2.6,
+                VerticalAlignment = VerticalAlignment.Top,
+                CornerRadius = new CornerRadius(9, 9, 0, 0),
+                Background = new LinearGradientBrush(
+                    (Color)ColorConverter.ConvertFromString("#0284C7"),
+                    (Color)ColorConverter.ConvertFromString("#7DD3FC"),
+                    new Point(0, 0), new Point(1, 0))
+            };
+            ovGrid.Children.Add(topAccent);
+
+            // Centered responsive stage inside whatever box size the user has!
+            var stage = new Canvas { Width = 466, Height = 262 };
+
+            var auraBrush = new RadialGradientBrush();
+            auraBrush.GradientStops.Add(new GradientStop(Color.FromArgb(95, 56, 189, 248), 0.0));
+            auraBrush.GradientStops.Add(new GradientStop(Color.FromArgb(0, 56, 189, 248), 1.0));
+            var iconAura = new Ellipse { Width = 148, Height = 148, Fill = auraBrush, Opacity = 0.55 };
+            Canvas.SetLeft(iconAura, -8);
+            Canvas.SetTop(iconAura, 4);
+            stage.Children.Add(iconAura);
+
+            if (appIcon != null)
+            {
+                var iconImg = new Image
+                {
+                    Source = appIcon,
+                    Width = 74,
+                    Height = 74,
+                    Effect = new DropShadowEffect { Color = (Color)ColorConverter.ConvertFromString("#38BDF8"), BlurRadius = 18, ShadowDepth = 0, Opacity = 0.52 }
+                };
+                RenderOptions.SetBitmapScalingMode(iconImg, BitmapScalingMode.HighQuality);
+                Canvas.SetLeft(iconImg, 28);
+                Canvas.SetTop(iconImg, 36);
+                stage.Children.Add(iconImg);
+            }
+
+            var verTag = new TextBlock
+            {
+                Text = "v1.0  •  STANDALONE",
+                FontFamily = cons,
+                FontSize = 7.8,
+                FontWeight = FontWeights.Bold,
+                Foreground = BrushFromHex("#5EA8FF", 155)
+            };
+            Canvas.SetRight(verTag, 16);
+            Canvas.SetTop(verTag, 14);
+            stage.Children.Add(verTag);
+
+            var rightCol = new StackPanel { Orientation = Orientation.Vertical, Width = 324 };
+            rightCol.Children.Add(new TextBlock
+            {
+                Text = "KEY HUD",
+                FontFamily = _appFont,
+                FontSize = 25.5,
+                FontWeight = FontWeights.Black,
+                Foreground = new LinearGradientBrush(
+                    (Color)ColorConverter.ConvertFromString("#FFFFFF"),
+                    (Color)ColorConverter.ConvertFromString("#BAE6FD"),
+                    new Point(0, 0), new Point(1, 1)),
+                Margin = new Thickness(0, 0, 0, 4)
+            });
+
+            var bootLineBlocks = new TextBlock[5];
+            var bootTagRuns = new Run[5];
+            var bootTextRuns = new Run[5];
+            for (int i = 0; i < 5; i++)
+            {
+                var tagRun = new Run("") { FontWeight = FontWeights.Bold };
+                var txtRun = new Run("") { Foreground = bTextDone };
+                var tb = new TextBlock
+                {
+                    FontFamily = cons,
+                    FontSize = 8.7,
+                    Margin = new Thickness(0, 2.0, 0, 0),
+                    Opacity = 0.0
+                };
+                tb.Inlines.Add(tagRun);
+                tb.Inlines.Add(txtRun);
+                bootTagRuns[i] = tagRun;
+                bootTextRuns[i] = txtRun;
+                bootLineBlocks[i] = tb;
+                rightCol.Children.Add(tb);
+            }
+            Canvas.SetLeft(rightCol, 118);
+            Canvas.SetTop(rightCol, 22);
+            stage.Children.Add(rightCol);
+
+            // Flashy streaming black & blue 24-block bar
+            var track = new Border
+            {
+                Width = 410,
+                Height = 30,
+                CornerRadius = new CornerRadius(6),
+                Background = BrushFromHex("#050810"),
+                BorderBrush = BrushFromHex("#1E3A5F", 190),
+                BorderThickness = new Thickness(1.1)
+            };
+            Canvas.SetLeft(track, 28);
+            Canvas.SetTop(track, 164);
+            stage.Children.Add(track);
+
+            var streamBlocks = new Rectangle[24];
+            double sx = 33.5;
+            for (int i = 0; i < 24; i++)
+            {
+                var blk = new Rectangle
+                {
+                    Width = 12.8,
+                    Height = 20,
+                    RadiusX = 2.5,
+                    RadiusY = 2.5,
+                    Fill = bUnfilled,
+                    Stroke = bUnfilledStroke,
+                    StrokeThickness = 0.7
+                };
+                Canvas.SetLeft(blk, sx);
+                Canvas.SetTop(blk, 169);
+                stage.Children.Add(blk);
+                streamBlocks[i] = blk;
+                sx += 16.75;
+            }
+
+            // Simple low-tech DOS command progress bar directly below
+            var dosBox = new Border
+            {
+                Width = 410,
+                Height = 34,
+                CornerRadius = new CornerRadius(2.5),
+                Background = BrushFromHex("#04070D", 245),
+                BorderBrush = BrushFromHex("#1E293B", 150),
+                BorderThickness = new Thickness(0.9),
+                Padding = new Thickness(9, 0, 9, 0)
+            };
+            var dosTb = new TextBlock
+            {
+                FontFamily = cons,
+                FontSize = 9.2,
+                FontWeight = FontWeights.Bold,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            dosTb.Inlines.Add(new Run("C:\\KEYHUD> ") { Foreground = BrushFromHex("#64748B") });
+            dosTb.Inlines.Add(new Run("[") { Foreground = bDosGray });
+            var dosFilledRun = new Run("") { Foreground = bDosFillIdle };
+            var dosEmptyRun = new Run(new string('\u2591', 24)) { Foreground = BrushFromHex("#283548") };
+            dosTb.Inlines.Add(dosFilledRun);
+            dosTb.Inlines.Add(dosEmptyRun);
+            dosTb.Inlines.Add(new Run("]") { Foreground = bDosGray });
+            var dosStatusRun = new Run("   0%") { Foreground = bDosGray };
+            var dosCursorRun = new Run(" \u2588") { Foreground = bTagOkBlue };
+            dosTb.Inlines.Add(dosStatusRun);
+            dosTb.Inlines.Add(dosCursorRun);
+            dosBox.Child = dosTb;
+            Canvas.SetLeft(dosBox, 28);
+            Canvas.SetTop(dosBox, 206);
+            stage.Children.Add(dosBox);
+
+            var stageVb = new Viewbox
+            {
+                Stretch = Stretch.Uniform,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(12, 10, 12, 10),
+                MaxWidth = 500,
+                Child = stage
+            };
+            ovGrid.Children.Add(stageVb);
+            _bootOverlay.Child = ovGrid;
+            _shellGrid.Children.Add(_bootOverlay);
+
+            _bootSw = new Stopwatch();
+            _bootTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
+            _bootTimer.Tick += (s, e) =>
+            {
+                double t = _bootSw.Elapsed.TotalSeconds;
+                if (Opacity < 1.0) Opacity = Math.Min(1.0, t / 0.28);
+
+                iconAura.Opacity = 0.48 + 0.24 * (0.5 + 0.5 * Math.Sin(t * 2.8));
+
+                double rawP = Math.Max(0.0, Math.Min(1.0, (t - fillStartSec) / (fillEndSec - fillStartSec)));
+                double streamP = rawP < 1.0
+                    ? Math.Min(0.999, rawP + 0.012 * Math.Sin(rawP * Math.PI * 6.0) * (1.0 - rawP))
+                    : 1.0;
+
+                bool isComplete = (t >= fillEndSec);
+                int filledCount = isComplete ? 24 : (int)Math.Floor(streamP * 24.0);
+
+                for (int i = 0; i < 5; i++)
+                {
+                    if (t < bootStartSec[i]) { bootLineBlocks[i].Opacity = 0.0; continue; }
+                    bootLineBlocks[i].Opacity = Math.Min(1.0, (t - bootStartSec[i]) / 0.20);
+                    bootTextRuns[i].Text = bootMessages[i];
+                    if (t >= bootDoneSec[i])
+                    {
+                        bootTagRuns[i].Text = "[OK] ";
+                        bootTagRuns[i].Foreground = (i == 4) ? bTagOkGreen : bTagOkBlue;
+                        bootTextRuns[i].Foreground = bTextDone;
+                    }
+                    else
+                    {
+                        bool pulseOn = ((int)(t * 6.5) % 2) == 0;
+                        bootTagRuns[i].Text = "[>>] ";
+                        bootTagRuns[i].Foreground = pulseOn ? bTagWaitBright : bTagWaitDim;
+                        bootTextRuns[i].Foreground = bTextActive;
+                    }
+                }
+
+                double shimmerPos = ((t * 16.5) % 32.0) - 4.0;
+                double completeSurge = isComplete ? Math.Max(0.0, 1.0 - (t - fillEndSec) / 0.42) : 0.0;
+
+                for (int i = 0; i < 24; i++)
+                {
+                    var blk = streamBlocks[i];
+                    if (isComplete)
+                    {
+                        if (completeSurge > 0.30 && Math.Abs(i - (1.0 - completeSurge) * 32.0) < 3.5)
+                        {
+                            blk.Fill = bCompleteFlash;
+                            blk.Stroke = null;
+                            blk.Effect = leadGlow;
+                        }
+                        else
+                        {
+                            bool isBlue = (i % 2 == 0);
+                            blk.Fill = isBlue ? bBlueBlock : bBlackBlock;
+                            blk.Stroke = isBlue ? null : bBlackStroke;
+                            blk.StrokeThickness = isBlue ? 0 : 0.85;
+                            blk.Effect = null;
+                        }
+                    }
+                    else if (i < filledCount)
+                    {
+                        bool isLead = (i >= filledCount - 3);
+                        if (isLead)
+                        {
+                            blk.Fill = bLeadBlock;
+                            blk.Stroke = null;
+                            blk.Effect = leadGlow;
+                        }
+                        else
+                        {
+                            bool isBlue = (i % 2 == 0);
+                            bool inShimmer = Math.Abs(i - shimmerPos) < 1.8;
+                            blk.Fill = isBlue
+                                ? (inShimmer ? bShimmerBlue : bBlueBlock)
+                                : (inShimmer ? bShimmerBlack : bBlackBlock);
+                            blk.Stroke = isBlue ? null : bBlackStroke;
+                            blk.StrokeThickness = isBlue ? 0 : 0.85;
+                            blk.Effect = null;
+                        }
+                    }
+                    else
+                    {
+                        blk.Fill = bUnfilled;
+                        blk.Stroke = bUnfilledStroke;
+                        blk.StrokeThickness = 0.7;
+                        blk.Effect = null;
+                    }
+                }
+
+                int dosCells = isComplete ? 24 : Math.Min(23, (int)Math.Floor(rawP * 24.0));
+                dosFilledRun.Text = new string('\u2588', dosCells);
+                dosEmptyRun.Text = new string('\u2591', 24 - dosCells);
+                bool cursorBlink = ((int)(t * 3.4) % 2) == 0;
+                dosCursorRun.Text = cursorBlink ? " \u2588" : "  ";
+
+                if (isComplete)
+                {
+                    dosFilledRun.Foreground = bTagOkGreen;
+                    dosStatusRun.Text = " COMPLETE.";
+                    dosStatusRun.Foreground = bTagOkGreen;
+                    dosCursorRun.Foreground = bTagOkGreen;
+                }
+                else
+                {
+                    int pct = Math.Min(99, (int)Math.Floor(rawP * 100.0));
+                    dosFilledRun.Foreground = bDosFillIdle;
+                    dosStatusRun.Text = string.Format(" {0,3}%", pct);
+                    dosStatusRun.Foreground = bDosGray;
+                    dosCursorRun.Foreground = bTagOkBlue;
+                }
+
+                // Seamless same-box crossfade right into the live HUD!
+                if (t >= holdCompleteUntilSec)
+                {
+                    double xf = Math.Min(1.0, (t - holdCompleteUntilSec) / crossfadeDurSec);
+                    // Smooth ease-in-out
+                    double ease = xf * xf * (3.0 - 2.0 * xf);
+                    if (_bootOverlay != null) _bootOverlay.Opacity = Math.Max(0.0, 1.0 - ease);
+                    _mainHudGrid.Opacity = ease;
+
+                    if (xf >= 1.0)
+                    {
+                        _bootTimer.Stop();
+                        if (_bootOverlay != null)
+                        {
+                            _shellGrid.Children.Remove(_bootOverlay);
+                            _bootOverlay = null;
+                        }
+                        _mainHudGrid.Opacity = 1.0;
+                        _mainHudGrid.IsHitTestVisible = true;
+                        _isBooting = false;
+                        StartPostLoadBackgroundFx();
+                    }
+                }
+            };
+
+            Loaded += (s, e) =>
+            {
+                if (_isBooting && _bootSw != null && !_bootSw.IsRunning)
+                {
+                    _bootSw.Restart();
+                    _bootTimer.Start();
+                }
+            };
+        }
+
+        private class ScatterShard
+        {
+            public Shape Visual;
+            public TranslateTransform Move;
+            public RotateTransform Spin;
+            public double X, Y, Vx, Vy, Angle, VRot, BaseAlpha, FlickerFreq, FlickerPhase;
+        }
+
+        private void StartPostLoadBackgroundFx()
+        {
+            if (_shellGrid == null) return;
+            double hostW = ActualWidth > 100 ? ActualWidth : Width;
+            double hostH = ActualHeight > 100 ? ActualHeight : Height;
+
+            var fxHost = new Border
+            {
+                Margin = new Thickness(-8, -6, -8, -6),
+                CornerRadius = new CornerRadius(9),
+                ClipToBounds = true,
+                IsHitTestVisible = false
+            };
+            var fxCanvas = new Canvas
+            {
+                Width = hostW,
+                Height = hostH,
+                IsHitTestVisible = false,
+                Clip = new RectangleGeometry(new Rect(0, 0, hostW, hostH), 9, 9)
+            };
+            fxHost.Child = fxCanvas;
+            // Insert strictly BEHIND _mainHudGrid so it shimmers cleanly across the background area!
+            _shellGrid.Children.Insert(0, fxHost);
+
+            // Helper to build a sleek diagonal slanted bar polygon (leaning ~28 deg right, matching user's 3-stepped bar sketch!)
+            double slantRatio = 0.50; // horizontal lean per unit height
+            Func<double, double, Color, Color, Color, Polygon> makeSlantBar = (barW, barH, topC, botC, strokeC) =>
+            {
+                double dx = barH * slantRatio;
+                var pts = new PointCollection
+                {
+                    new Point(dx, 0),
+                    new Point(dx + barW, 0),
+                    new Point(barW, barH),
+                    new Point(0, barH)
+                };
+                var fill = new LinearGradientBrush(topC, botC, new Point(0.5, 0), new Point(0.5, 1));
+                fill.Freeze();
+                var stroke = new SolidColorBrush(strokeC);
+                stroke.Freeze();
+                return new Polygon
+                {
+                    Points = pts,
+                    Fill = fill,
+                    Stroke = stroke,
+                    StrokeThickness = 1.4,
+                    StrokeLineJoin = PenLineJoin.Round,
+                    IsHitTestVisible = false
+                };
+            };
+
+            // 3 stepped diagonal cool-colored bars: Long beam, Medium beam, Short corner beam!
+            double h1 = hostH * 1.06;
+            double h2 = hostH * 0.74;
+            double h3 = hostH * 0.34;
+            double w1 = 56.0;
+            double w2 = 40.0;
+            double w3 = 34.0;
+
+            var bar1 = makeSlantBar(w1, h1, Color.FromArgb(92, 56, 189, 248), Color.FromArgb(30, 37, 99, 235), Color.FromArgb(195, 125, 211, 252));
+            var bar2 = makeSlantBar(w2, h2, Color.FromArgb(88, 129, 140, 248), Color.FromArgb(28, 168, 85, 247), Color.FromArgb(185, 196, 181, 253));
+            var bar3 = makeSlantBar(w3, h3, Color.FromArgb(95, 45, 212, 191), Color.FromArgb(30, 14, 165, 233), Color.FromArgb(190, 153, 246, 228));
+
+            var glowFx = new DropShadowEffect { Color = (Color)ColorConverter.ConvertFromString("#38BDF8"), BlurRadius = 16, ShadowDepth = 0, Opacity = 0.55 };
+            glowFx.Freeze();
+            bar1.Effect = glowFx;
+            bar2.Effect = glowFx;
+            bar3.Effect = glowFx;
+
+            // Group the 3 stepped bars cleanly so their bottom edges align right like the sketch
+            var trioCanvas = new Canvas { Width = hostW, Height = hostH, IsHitTestVisible = false };
+            double baseStartX = hostW * 0.08;
+            double gap = 11.0;
+
+            double b1X = baseStartX;
+            double b1Y = hostH - h1 + 8;
+            double b2X = b1X + w1 + gap;
+            double b2Y = hostH - h2 + 8;
+            double b3X = b2X + w2 + gap;
+            double b3Y = hostH - h3 + 8;
+
+            var t1 = new TranslateTransform(0, 0);
+            var t2 = new TranslateTransform(0, 0);
+            var t3 = new TranslateTransform(0, 0);
+            bar1.RenderTransform = t1;
+            bar2.RenderTransform = t2;
+            bar3.RenderTransform = t3;
+
+            Canvas.SetLeft(bar1, b1X); Canvas.SetTop(bar1, b1Y);
+            Canvas.SetLeft(bar2, b2X); Canvas.SetTop(bar2, b2Y);
+            Canvas.SetLeft(bar3, b3X); Canvas.SetTop(bar3, b3Y);
+
+            trioCanvas.Children.Add(bar1);
+            trioCanvas.Children.Add(bar2);
+            trioCanvas.Children.Add(bar3);
+            fxCanvas.Children.Add(trioCanvas);
+
+            // Cool alternate palette brushes for subtle color-flicker cycling during the sweep!
+            var altFill1 = new LinearGradientBrush(Color.FromArgb(105, 45, 212, 191), Color.FromArgb(35, 56, 189, 248), new Point(0.5, 0), new Point(0.5, 1)); altFill1.Freeze();
+            var altFill2 = new LinearGradientBrush(Color.FromArgb(105, 56, 189, 248), Color.FromArgb(35, 99, 102, 241), new Point(0.5, 0), new Point(0.5, 1)); altFill2.Freeze();
+            var altFill3 = new LinearGradientBrush(Color.FromArgb(105, 168, 85, 247), Color.FromArgb(35, 56, 189, 248), new Point(0.5, 0), new Point(0.5, 1)); altFill3.Freeze();
+            Brush origFill1 = bar1.Fill, origFill2 = bar2.Fill, origFill3 = bar3.Fill;
+
+            var shards = new List<ScatterShard>();
+            bool scattered = false;
+            var rng = new Random();
+            var coolPalette = new[] { "#38BDF8", "#60A5FA", "#818CF8", "#A855F7", "#2DD4BF", "#7DD3FC" };
+
+            double sweepDist = hostW * 0.44;
+            const double scatterStartSec = 1.92;
+            const double totalDurSec = 3.05;
+
+            var fxSw = Stopwatch.StartNew();
+            var fxTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
+            fxTimer.Tick += (s, e) =>
+            {
+                double t = fxSw.Elapsed.TotalSeconds;
+                if (t >= totalDurSec)
+                {
+                    fxTimer.Stop();
+                    _shellGrid.Children.Remove(fxHost);
+                    return;
+                }
+
+                if (t < scatterStartSec + 0.22)
+                {
+                    // Smooth sweep across the background over 0 -> 1.92s
+                    double p = Math.Min(1.0, t / scatterStartSec);
+                    double easeOut = 1.0 - Math.Pow(1.0 - p, 2.2);
+                    double shift = easeOut * sweepDist;
+                    t1.X = shift;
+                    t2.X = shift * 1.04;
+                    t3.X = shift * 1.09;
+
+                    // Crisp electric flicker-in (0..0.42s), shimmering cool pulse (0.42..1.92s), then vanish on scatter
+                    double alpha;
+                    if (t < 0.10) alpha = t / 0.10;
+                    else if (t < 0.17) alpha = 0.28;
+                    else if (t < 0.25) alpha = 0.96;
+                    else if (t < 0.31) alpha = 0.46;
+                    else if (t < scatterStartSec)
+                        alpha = 0.78 + 0.22 * Math.Sin(t * 17.0);
+                    else
+                        alpha = Math.Max(0.0, 1.0 - (t - scatterStartSec) / 0.18);
+
+                    trioCanvas.Opacity = alpha;
+
+                    // Cool neon color flicker swaps briefly on harmonic beats
+                    bool alt1 = ((int)(t * 9.0) % 5) == 2;
+                    bool alt2 = ((int)(t * 11.0) % 6) == 3;
+                    bool alt3 = ((int)(t * 8.0) % 4) == 1;
+                    bar1.Fill = alt1 ? altFill1 : origFill1;
+                    bar2.Fill = alt2 ? altFill2 : origFill2;
+                    bar3.Fill = alt3 ? altFill3 : origFill3;
+                }
+                else
+                {
+                    trioCanvas.Opacity = 0.0;
+                }
+
+                // At scatterStartSec: fracture the 3 diagonal bars into ~22 slanted triangles & slivers and scatter off!
+                if (!scattered && t >= scatterStartSec)
+                {
+                    scattered = true;
+                    double curShift = sweepDist;
+                    var barSpecs = new[]
+                    {
+                        Tuple.Create(b1X + curShift, b1Y, w1, h1, 10),
+                        Tuple.Create(b2X + curShift * 1.04, b2Y, w2, h2, 7),
+                        Tuple.Create(b3X + curShift * 1.09, b3Y, w3, h3, 5)
+                    };
+
+                    foreach (var bs in barSpecs)
+                    {
+                        for (int k = 0; k < bs.Item5; k++)
+                        {
+                            double frac = (k + 0.5) / bs.Item5;
+                            double sy = bs.Item2 + frac * bs.Item4;
+                            double sx = bs.Item1 + (1.0 - frac) * (bs.Item4 * slantRatio) + rng.NextDouble() * bs.Item3;
+                            string hex = coolPalette[rng.Next(coolPalette.Length)];
+                            var colFill = (Color)ColorConverter.ConvertFromString(hex);
+                            var shFill = new SolidColorBrush(Color.FromArgb(145, colFill.R, colFill.G, colFill.B)); shFill.Freeze();
+                            var shStroke = new SolidColorBrush(Color.FromArgb(220, colFill.R, colFill.G, colFill.B)); shStroke.Freeze();
+
+                            // Mix of crisp geometric triangles and slanted long slivers!
+                            Polygon poly = new Polygon
+                            {
+                                Fill = shFill,
+                                Stroke = shStroke,
+                                StrokeThickness = 1.0,
+                                IsHitTestVisible = false
+                            };
+                            if (k % 2 == 0)
+                            {
+                                double sz = 11 + rng.NextDouble() * 18;
+                                poly.Points = new PointCollection
+                                {
+                                    new Point(sz * 0.55, 0),
+                                    new Point(sz, sz * 0.9),
+                                    new Point(0, sz * 0.72)
+                                };
+                            }
+                            else
+                            {
+                                double sw = 7 + rng.NextDouble() * 11;
+                                double sh = 24 + rng.NextDouble() * 34;
+                                double ldx = sh * 0.45;
+                                poly.Points = new PointCollection
+                                {
+                                    new Point(ldx, 0),
+                                    new Point(ldx + sw, 0),
+                                    new Point(sw, sh),
+                                    new Point(0, sh)
+                                };
+                            }
+
+                            var mv = new TranslateTransform(sx, sy);
+                            var sp = new RotateTransform(0, 10, 12);
+                            var tg = new TransformGroup();
+                            tg.Children.Add(sp);
+                            tg.Children.Add(mv);
+                            poly.RenderTransform = tg;
+                            fxCanvas.Children.Add(poly);
+
+                            // Scatter outward predominantly along the upward-right diagonal & fanning cleanly off-screen
+                            double ang = -0.95 + (rng.NextDouble() - 0.35) * 2.4;
+                            double spd = 110.0 + rng.NextDouble() * 210.0;
+                            shards.Add(new ScatterShard
+                            {
+                                Visual = poly,
+                                Move = mv,
+                                Spin = sp,
+                                X = sx,
+                                Y = sy,
+                                Vx = Math.Cos(ang) * spd,
+                                Vy = Math.Sin(ang) * spd - 25.0,
+                                Angle = 0,
+                                VRot = (rng.NextDouble() - 0.5) * 190.0,
+                                BaseAlpha = 0.72 + rng.NextDouble() * 0.25,
+                                FlickerFreq = 16.0 + rng.NextDouble() * 18.0,
+                                FlickerPhase = rng.NextDouble() * 6.28
+                            });
+                        }
+                    }
+                }
+
+                if (scattered)
+                {
+                    double st = t - scatterStartSec;
+                    double sp = Math.Min(1.0, st / (totalDurSec - scatterStartSec));
+                    double dt = 0.016;
+                    double drag = Math.Pow(0.95, 1.0);
+                    foreach (var sh in shards)
+                    {
+                        sh.X += sh.Vx * dt;
+                        sh.Y += sh.Vy * dt;
+                        sh.Vx *= drag;
+                        sh.Vy *= drag;
+                        sh.Angle += sh.VRot * dt;
+                        sh.Move.X = sh.X;
+                        sh.Move.Y = sh.Y;
+                        sh.Spin.Angle = sh.Angle;
+
+                        double flicker = 0.65 + 0.35 * Math.Sin(st * sh.FlickerFreq + sh.FlickerPhase);
+                        sh.Visual.Opacity = Math.Max(0.0, sh.BaseAlpha * flicker * Math.Pow(1.0 - sp, 1.35));
+                    }
+                }
+            };
+            fxTimer.Start();
         }
 
         private UIElement BuildHelloKittyVisual()
@@ -5746,7 +6463,7 @@ namespace KeyHUD
             {
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
-                    if (_isCapturingHotkey) return;
+                    if (_isCapturingHotkey || _isBooting) return;
 
                     bool newlyPressed = _pressedVks.Add(vk);
                     if (!newlyPressed) return;
@@ -6051,7 +6768,10 @@ namespace KeyHUD
                 }
 
                 var app = new Application();
-                var win = new HudWindow();
+                app.ShutdownMode = ShutdownMode.OnMainWindowClose;
+                bool skipSplash = args != null && args.Any(a => string.Equals(a, "--nosplash", StringComparison.OrdinalIgnoreCase));
+                var win = new HudWindow(!skipSplash);
+                app.MainWindow = win;
                 app.Run(win);
             }
         }
