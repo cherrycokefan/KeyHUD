@@ -32,10 +32,12 @@ A lightweight, **100% standalone** transparent Windows soundboard & live keybind
    > **Windows SmartScreen / Antivirus note:** Because the executable is unsigned and uses Windows' global hotkey hook (`SetWindowsHookEx`) so macros work inside fullscreen games, SmartScreen or heuristic antivirus shields (like Bitdefender Advanced Threat Defense) may show a false positive on first run. Click **More info → Run anyway** (or add an exception), or inspect & compile directly from the clean C# source below in 1 second via `.\build.ps1`.
 3. **Drag & drop** `.mp3` / `.wav` / `.m4a` / `.flac` clips straight onto the window — Key HUD auto-assigns conflict-free macros and icons immediately.
 
-### Routing Into VRChat / Discord (Optional)
-1. Install [VB-Audio Virtual Cable](https://vb-audio.com/Cable/) (free).
-2. Click the **top-left status dot** (or dark-purple **`☰` → Audio Settings...**) — Key HUD auto-detects **`CABLE Input`** as your Virtual Mic output and lets you adjust **Local (Headphones)** vs **Mic (Broadcast)** volumes separately.
-3. In VRChat or Discord, choose **`CABLE Output`** as your input microphone (or route through your preferred virtual mixer).
+### Routing Into VRChat / Discord (30-Second Windows Setup)
+Key HUD works out of the box on your headphones, and has a **built-in Virtual Mic Setup Helper** right inside **Audio Settings** (click the **top-left status dot** or **`☰` → Audio Settings...**):
+
+1. **Install Virtual Cable (Free):** Click **`Get VB-CABLE (Free)`** inside Key HUD's Audio Settings (or download directly from [vb-audio.com/Cable](https://vb-audio.com/Cable/)), unzip it, right-click **`VBCABLE_Setup_x64.exe`**, and choose **Run as Administrator → Install Driver**. *(Already use Voicemeeter? Key HUD auto-detects `Voicemeeter Input` too.)*
+2. **Connect in One Click:** Back in Key HUD's Audio Settings, click **`Auto-Detect Cable`** — it immediately hooks into **`CABLE Input`** and turns the top-left status dot **Green** (no app restart needed).
+3. **Keep Your Real Voice + Soundboard Together:** Click **`Windows Mic Settings`** inside Key HUD's Audio Settings → double-click your real microphone → **Listen** tab → check **"Listen to this device"** → pick **`CABLE Input`** → **Apply**. Then select **`CABLE Output`** as your microphone in **VRChat / Discord**. Both your real voice and soundboard clips now play together cleanly!
 
 ---
 

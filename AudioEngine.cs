@@ -342,7 +342,7 @@ namespace KeyHUD
         public static string AutoDetectVirtualMicDeviceId()
         {
             var devs = ListPlaybackDevices();
-            string[] preferred = { "cable input", "vb-audio", "voicemeeter input", "virtual cable" };
+            string[] preferred = { "cable input", "cable-a input", "voicemeeter input", "voicemeeter vaio", "vb-audio", "virtual cable" };
             foreach (string kw in preferred)
             {
                 var found = devs.FirstOrDefault(d => d.Name.IndexOf(kw, StringComparison.OrdinalIgnoreCase) >= 0);

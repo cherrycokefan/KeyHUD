@@ -5171,8 +5171,8 @@ namespace KeyHUD
                 var dlg = new Window
                 {
                     Title = "Audio Settings — Key HUD Standalone",
-                    Width = 378,
-                    Height = 312,
+                    Width = 412,
+                    SizeToContent = SizeToContent.Height,
                     WindowStyle = WindowStyle.None,
                     AllowsTransparency = true,
                     Background = Brushes.Transparent,
@@ -5214,16 +5214,101 @@ namespace KeyHUD
 
                 var localCombo = new ComboBox { FontFamily = _appFont, FontSize = 9.0, Height = 24, Margin = new Thickness(0, 2, 0, 6) };
                 var remoteCombo = new ComboBox { FontFamily = _appFont, FontSize = 9.0, Height = 24, Margin = new Thickness(0, 2, 0, 6) };
+
                 var statusBanner = new TextBlock
                 {
                     FontFamily = _appFont,
-                    FontSize = 7.9,
+                    FontSize = 8.1,
+                    FontWeight = FontWeights.SemiBold,
                     TextWrapping = TextWrapping.Wrap,
-                    LineHeight = 11.5
+                    LineHeight = 11.8
                 };
 
+                var guidePanel = new StackPanel { Margin = new Thickness(0, 5, 0, 0), Visibility = Visibility.Collapsed };
+                var guideSteps = new TextBlock
+                {
+                    FontFamily = _appFont,
+                    FontSize = 7.8,
+                    Foreground = BrushFromHex(_theme.IdleNameFg, 225),
+                    TextWrapping = TextWrapping.Wrap,
+                    LineHeight = 11.8,
+                    Text = "1. Click 'Get VB-CABLE (Free)' → unzip → right-click VBCABLE_Setup_x64.exe → Run as Administrator → Install Driver.\n"
+                         + "2. Click 'Auto-Detect Cable' below (no app restart needed).\n"
+                         + "3. Keep your real voice too: click 'Windows Mic Settings' → double-click your real mic → Listen tab → check 'Listen to this device' → pick CABLE Input → Apply. Then pick CABLE Output as your mic in VRChat / Discord."
+                };
+                var guideNote = new TextBlock
+                {
+                    FontFamily = _appFont,
+                    FontSize = 7.3,
+                    Foreground = BrushFromHex(_theme.MutedFg, 210),
+                    TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(0, 4, 0, 0),
+                    Text = "Tip: Already use Voicemeeter? Key HUD auto-detects Voicemeeter Input too."
+                };
+                guidePanel.Children.Add(guideSteps);
+                guidePanel.Children.Add(guideNote);
+
+                var helperBtnRow = new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    Margin = new Thickness(0, 6, 0, 0)
+                };
+                var getCableBtn = new Button
+                {
+                    Content = "Get VB-CABLE (Free)",
+                    FontFamily = _appFont, FontSize = 8.0, FontWeight = FontWeights.Bold,
+                    Padding = new Thickness(8, 3, 8, 3), Margin = new Thickness(0, 0, 6, 0),
+                    Background = BrushFromHex("#0E4A5C", 235), Foreground = BrushFromHex("#7DD3FC"),
+                    BorderBrush = BrushFromHex("#38BDF8", 200), Cursor = Cursors.Hand,
+                    ToolTip = "Opens the official VB-Audio Virtual Cable download page (vb-audio.com/Cable)"
+                };
+                getCableBtn.Click += (s, e) =>
+                {
+                    try { Process.Start(new ProcessStartInfo("https://vb-audio.com/Cable/") { UseShellExecute = true }); } catch { }
+                };
+
+                var winMicBtn = new Button
+                {
+                    Content = "Windows Mic Settings",
+                    FontFamily = _appFont, FontSize = 8.0,
+                    Padding = new Thickness(8, 3, 8, 3), Margin = new Thickness(0, 0, 6, 0),
+                    Background = BrushFromHex("#1E293B", 220), Foreground = BrushFromHex("#E2E8F0"),
+                    BorderBrush = BrushFromHex("#475569", 170), Cursor = Cursors.Hand,
+                    ToolTip = "Opens Windows Sound → Recording tab (mmsys.cpl) to route your real mic into CABLE Input"
+                };
+                winMicBtn.Click += (s, e) =>
+                {
+                    try { Process.Start(new ProcessStartInfo("control.exe", "mmsys.cpl,,1") { UseShellExecute = true }); } catch { }
+                };
+
+                bool userToggledGuide = false;
+                var toggleGuideBtn = new Button
+                {
+                    Content = "Setup Guide ▾",
+                    FontFamily = _appFont, FontSize = 7.8,
+                    Padding = new Thickness(7, 3, 7, 3),
+                    Background = Brushes.Transparent, Foreground = BrushFromHex(_theme.MutedFg),
+                    BorderBrush = BrushFromHex(_theme.FrameBorder, 100), Cursor = Cursors.Hand,
+                    ToolTip = "Show or hide step-by-step Virtual Mic + Voice Mix instructions"
+                };
+                toggleGuideBtn.Click += (s, e) =>
+                {
+                    userToggledGuide = !userToggledGuide;
+                    guidePanel.Visibility = userToggledGuide ? Visibility.Visible : Visibility.Collapsed;
+                    toggleGuideBtn.Content = userToggledGuide ? "Hide Guide ▴" : "Setup Guide ▾";
+                };
+
+                helperBtnRow.Children.Add(getCableBtn);
+                helperBtnRow.Children.Add(winMicBtn);
+                helperBtnRow.Children.Add(toggleGuideBtn);
+
+                var tipStack = new StackPanel();
+                tipStack.Children.Add(statusBanner);
+                tipStack.Children.Add(guidePanel);
+                tipStack.Children.Add(helperBtnRow);
+
                 bool populating = false;
-                Action populateDevices = () =>
+                Action<string> populateDevices = (overrideStatus) =>
                 {
                     populating = true;
                     var devs = StandaloneAudioEngine.ListPlaybackDevices();
@@ -5250,17 +5335,45 @@ namespace KeyHUD
                     }
                     remoteCombo.SelectedIndex = remIdx;
 
+                    string detectedCableId = StandaloneAudioEngine.AutoDetectVirtualMicDeviceId();
+                    bool cableInstalled = !string.IsNullOrEmpty(detectedCableId);
                     bool micReady = !string.IsNullOrWhiteSpace(_remoteDeviceId) && StandaloneAudioEngine.IsDeviceAvailable(_remoteDeviceId);
-                    if (micReady)
+
+                    if (!string.IsNullOrEmpty(overrideStatus))
                     {
-                        statusBanner.Text = "✓ Dual-stream ready! Clips play to your headphones + Virtual Mic simultaneously. In VRChat / Discord, set Microphone = CABLE Output.";
+                        statusBanner.Text = overrideStatus;
+                        statusBanner.Foreground = micReady ? BrushFromHex("#86EFAC") : BrushFromHex("#FDE68A");
+                    }
+                    else if (micReady)
+                    {
+                        statusBanner.Text = "✓ Dual-stream ready! Clips play to Headphones + Virtual Mic together. Set VRChat / Discord Mic = CABLE Output.";
                         statusBanner.Foreground = BrushFromHex("#86EFAC");
+                    }
+                    else if (cableInstalled)
+                    {
+                        statusBanner.Text = "Headphones-only mode. A Virtual Cable is installed — pick it above or click 'Auto-Detect Cable' to broadcast.";
+                        statusBanner.Foreground = BrushFromHex("#FDE68A");
                     }
                     else
                     {
-                        statusBanner.Text = "Headphones-only mode. To broadcast into VRChat / Discord: install VB-Cable (free), pick 'CABLE Input' above, and select 'CABLE Output' as your mic in-app.";
+                        statusBanner.Text = "No Virtual Mic detected yet (Headphones-only mode). Follow these 3 quick steps to broadcast into VRChat / Discord:";
                         statusBanner.Foreground = BrushFromHex("#FDE68A");
                     }
+
+                    if (!micReady && !cableInstalled)
+                    {
+                        guidePanel.Visibility = Visibility.Visible;
+                        getCableBtn.Visibility = Visibility.Visible;
+                        toggleGuideBtn.Visibility = Visibility.Collapsed;
+                    }
+                    else
+                    {
+                        guidePanel.Visibility = userToggledGuide ? Visibility.Visible : Visibility.Collapsed;
+                        getCableBtn.Visibility = cableInstalled ? Visibility.Collapsed : Visibility.Visible;
+                        toggleGuideBtn.Visibility = Visibility.Visible;
+                        toggleGuideBtn.Content = userToggledGuide ? "Hide Guide ▴" : "Setup Guide ▾";
+                    }
+
                     populating = false;
                 };
 
@@ -5309,24 +5422,43 @@ namespace KeyHUD
 
                 var tipBox = new Border
                 {
-                    CornerRadius = new CornerRadius(5),
-                    Background = BrushFromHex("#090E1A", 180),
-                    BorderBrush = BrushFromHex(_theme.FrameBorder, 80),
-                    BorderThickness = new Thickness(0.8),
-                    Padding = new Thickness(7, 5, 7, 5),
-                    Margin = new Thickness(0, 0, 0, 8),
-                    Child = statusBanner
+                    CornerRadius = new CornerRadius(6),
+                    Background = BrushFromHex("#090E1A", 190),
+                    BorderBrush = BrushFromHex(_theme.FrameBorder, 90),
+                    BorderThickness = new Thickness(0.9),
+                    Padding = new Thickness(8, 7, 8, 7),
+                    Margin = new Thickness(0, 0, 0, 9),
+                    Child = tipStack
                 };
                 root.Children.Add(tipBox);
 
                 var btnRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
                 var refreshBtn = new Button
                 {
-                    Content = "Refresh Devices",
+                    Content = "Auto-Detect Cable",
                     FontFamily = _appFont, FontSize = 8.3, Padding = new Thickness(8, 3, 8, 3), Margin = new Thickness(0, 0, 6, 0),
-                    Background = BrushFromHex("#1E293B", 200), Foreground = BrushFromHex("#E2E8F0"), BorderBrush = BrushFromHex("#475569", 150), Cursor = Cursors.Hand
+                    Background = BrushFromHex("#1E293B", 200), Foreground = BrushFromHex("#E2E8F0"), BorderBrush = BrushFromHex("#475569", 150), Cursor = Cursors.Hand,
+                    ToolTip = "Rescan Windows audio devices and automatically connect VB-CABLE or Voicemeeter Input"
                 };
-                refreshBtn.Click += (s, e) => populateDevices();
+                refreshBtn.Click += (s, e) =>
+                {
+                    string foundId = StandaloneAudioEngine.AutoDetectVirtualMicDeviceId();
+                    if (!string.IsNullOrEmpty(foundId))
+                    {
+                        _remoteDeviceId = foundId;
+                        _remoteDeviceConfigured = true;
+                        SaveUiState();
+                        UpdateAudioStatus();
+                        var matched = StandaloneAudioEngine.ListPlaybackDevices().FirstOrDefault(d => string.Equals(d.Id, foundId, StringComparison.OrdinalIgnoreCase));
+                        string foundName = matched != null ? matched.Name : "Virtual Cable";
+                        populateDevices("✓ Detected & connected: " + foundName + "! Set VRChat / Discord Mic = CABLE Output.");
+                    }
+                    else
+                    {
+                        UpdateAudioStatus();
+                        populateDevices("No Virtual Cable found yet — run VBCABLE_Setup_x64.exe as Administrator (a quick PC restart helps if Windows hasn't loaded the driver yet).");
+                    }
+                };
 
                 var testBtn = new Button
                 {
@@ -5369,10 +5501,10 @@ namespace KeyHUD
                     _remoteDeviceConfigured = true;
                     SaveUiState();
                     UpdateAudioStatus();
-                    populateDevices();
+                    populateDevices(null);
                 };
 
-                populateDevices();
+                populateDevices(null);
                 outer.Child = root;
                 dlg.Content = outer;
                 dlg.ShowDialog();
@@ -5687,11 +5819,11 @@ namespace KeyHUD
 
             addSec("WHAT IS A .MD FILE?",
                 "MD just stands for Markdown — developers name their quick-start guide 'ReadMe.MD' so you always know where to look to see how everything works!");
-            addSec("100% STANDALONE AUDIO ENGINE",
+            addSec("100% STANDALONE AUDIO ENGINE & VIRTUAL MIC SETUP",
                 "• No Soundux, ffmpeg, or extra runtimes needed! Plays .mp3, .wav, .m4a, .aac, .wma, and .flac directly through Windows' built-in audio engine.\n"
-              + "• Streams simultaneously to your Headphones + Virtual Mic (auto-detects VB-Cable's 'CABLE Input').\n"
-              + "• Click the top-left status dot (or dark-purple ☰ → Audio Settings) to pick outputs, set Local vs Mic volume, or toggle 'press same key to stop'.\n"
-              + "• Sharing with a friend? They just unzip, run the .exe, install VB-Cable (optional for mic broadcast), and pick CABLE Output as their mic in VRChat/Discord.");
+              + "• Streams simultaneously to your Headphones + Virtual Mic (auto-detects VB-CABLE's 'CABLE Input' & Voicemeeter Input).\n"
+              + "• Click the top-left status dot (or dark-purple ☰ → Audio Settings) to adjust Local vs Mic volume, toggle 'press same key to stop', or use the built-in 3-step Virtual Mic Setup helper (one-click VB-CABLE download, Auto-Detect Cable, and Windows Mic Settings shortcut).\n"
+              + "• To keep your real voice + soundboard playing together in VRChat/Discord: open Windows Mic Settings → double-click your real mic → Listen tab → check 'Listen to this device' → pick CABLE Input → Apply, then set VRChat/Discord mic = CABLE Output.");
             addSec("TOP BAR CONTROLS",
                 "• Status Dot (click for Audio Settings): Green = Headphones + Virtual Mic ready; Amber = Headphones-only. Pulses live with audio!\n"
               + "• 4 Color Squares: Switch HUD theme (Cyber, Japan, Emerald, Amber).\n"
@@ -6583,7 +6715,7 @@ namespace KeyHUD
             _statusDot.Fill = micReady ? BrushFromHex(_theme.DotRunning) : BrushFromHex("#F59E0B");
             _statusDot.ToolTip = micReady
                 ? "Standalone Audio Ready: Headphones + Virtual Mic (click for Audio Settings)"
-                : "Standalone Audio: Headphones Only — click dot to pick Virtual Mic (CABLE Input)";
+                : "Standalone Audio: Headphones Only — click dot for Virtual Mic Setup (VB-CABLE)";
         }
 
         private void LoadUiState()
