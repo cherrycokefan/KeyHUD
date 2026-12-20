@@ -4,7 +4,7 @@
 [![Support on Ko-fi](https://img.shields.io/badge/Support%20on-Ko--fi-E11D48?style=flat-square&logo=ko-fi&logoColor=white)](https://ko-fi.com/cherrycokefan)
 [![License: MIT](https://img.shields.io/badge/License-MIT-38BDF8?style=flat-square)](LICENSE)
 
-A lightweight, **100% standalone** transparent Windows soundboard & live keybind HUD built for VRChat, Discord, and desktop gaming — compiled to a single **~430 KB** native `.exe` with zero external runtimes, zero Electron bloat, and zero `ffmpeg` required.
+A lightweight, **100% standalone** transparent Windows soundboard & live keybind HUD built for VRChat, Discord, and desktop gaming — compiled to a single **~460 KB** native `.exe` with zero external runtimes, zero Electron bloat, and zero `ffmpeg` required.
 
 ![Key HUD Preview](docs/preview.png)
 
@@ -25,7 +25,7 @@ A lightweight, **100% standalone** transparent Windows soundboard & live keybind
   - **Rename Label**, **Re-roll Random Icon**, **Upload / Pick Custom Icon** *(bit-exact `≤14×14` pixel icons or automatic `14×14` fit)*, and **Remove**
   - Conditional **Save** button with an unsaved-changes prompt on exit
 - **Single-Box Cyber + DOS Startup & Post-Load Scatter FX** — Opens inside one seamless rounded window with a Cyber boot console, streaming black & blue block bar, low-tech `C:\KEYHUD>` DOS progress bar, and a 3-second diagonal cool-color flicker & scatter reveal behind the HUD.
-- **Themes, 4 Macro Profiles, Chinese Mode (`中`), Transparency & Secrets** — Includes 4 built-in themes (**Cyber**, **Japan**, **Emerald**, **Amber**), **4 independent Macro Profiles (`1`–`4`)** inside `ReadMe.MD` (swap entire boards/keybinds without wiping your main setup — plus right-click copy/clear per slot!), **1-click Full Simplified Chinese Mode (`中`)** at the top of `ReadMe.MD` (translates the entire HUD, menus, Audio Setup helper, mini keyboard legends, hover key names, and adds Chinese IME key-capture support!), 14-step snapped tile font scaling (`Left Ctrl + Mouse Wheel`), smooth transparency slider, `.zip` profile backup/restore (backs up all 4 profiles), multi-app migration (**Soundux**, **Soundpad `.spl`**, **EXP Soundboard `.json`**), and a few hidden Easter eggs tucked inside the HUD and `ReadMe.MD`.
+- **Themes, 4 Macro Profiles, Chinese (`中`) & German (`DE`) Modes, Transparency & Secrets** — Includes 4 built-in themes (**Cyber**, **Japan**, **Emerald**, **Amber**), **4 independent Macro Profiles (`1`–`4`)** inside `ReadMe.MD` (swap entire boards/keybinds without wiping your main setup — plus right-click copy/clear per slot!), **1-click Full Simplified Chinese (`中`) & Full German (`DE`) Modes** at the top of `ReadMe.MD` (live-translates the entire HUD, menus, Audio Setup helper, hover key names, Chinese IME capture, and switches the mini keyboard to Chinese legends or an authentic German **QWERTZ** layout with `Y`/`Z`, `Ä`/`Ö`/`Ü`/`ß`, `STRG`, `UMSCH`, `AGR` & 24-hour clock!), 14-step snapped tile font scaling (`Left Ctrl + Mouse Wheel`), smooth transparency slider, `.zip` profile backup/restore (backs up all 4 profiles), multi-app migration (**Soundux**, **Soundpad `.spl`**, **EXP Soundboard `.json`**), and a few hidden Easter eggs tucked inside the HUD and `ReadMe.MD`.
 
 ---
 

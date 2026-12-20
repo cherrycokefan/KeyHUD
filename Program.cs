@@ -399,11 +399,15 @@ namespace KeyHUD
         private readonly string _customIconCacheDir;
         private FontFamily _appFont = new FontFamily("Montserrat, Microsoft YaHei UI, Segoe UI");
         private FontFamily _kbFont = new FontFamily("Bahnschrift, Microsoft YaHei UI, Segoe UI");
-        private bool _chineseMode = false;
+        private string _language = "en"; // "en", "zh", "de"
+        private bool _chineseMode { get { return _language == "zh"; } }
+        private bool _germanMode { get { return _language == "de"; } }
 
-        private string T(string en, string zh)
+        private string T(string en, string zh, string de)
         {
-            return _chineseMode ? zh : en;
+            if (_language == "zh") return zh;
+            if (_language == "de") return de;
+            return en;
         }
 
         private static bool ContainsCjk(string s)
@@ -710,7 +714,7 @@ namespace KeyHUD
 
                 _ctrlWheelModeActive = true;
                 _lastCtrlWheelUtc = DateTime.UtcNow;
-                ShowSliderHoverHint(T("Text size ", "字体大小 ") + ((int)Math.Round(_cardFontScale * 100)) + T("%  (LCtrl + Wheel)", "%  (左Ctrl + 滚轮)"));
+                ShowSliderHoverHint(T("Text size ", "字体大小 ", "Textgröße ") + ((int)Math.Round(_cardFontScale * 100)) + T("%  (LCtrl + Wheel)", "%  (左Ctrl + 滚轮)", "%  (LStrg + Mausrad)"));
                 if (_ctrlWheelCheckTimer == null)
                 {
                     _ctrlWheelCheckTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(75) };
@@ -729,8 +733,9 @@ namespace KeyHUD
                     if (wasTopmost) Topmost = false;
                     var ans = MessageBox.Show(this,
                         T("You have unsaved changes (deleted sounds, icon edits, renames, or bind changes).\n\nDo you want to save your changes before closing?",
-                          "您有尚未保存的更改（删除音效、图标修改、重命名或快捷键更改）。\n\n退出前是否保存这些更改？"),
-                        T("Unsaved Changes", "未保存的更改"), MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+                          "您有尚未保存的更改（删除音效、图标修改、重命名或快捷键更改）。\n\n退出前是否保存这些更改？",
+                          "Du hast ungespeicherte Änderungen (gelöschte Sounds, Icon-Änderungen, Umbenennungen oder Tastenbelegungen).\n\nMöchtest du deine Änderungen vor dem Schließen speichern?"),
+                        T("Unsaved Changes", "未保存的更改", "Ungespeicherte Änderungen"), MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
                     if (ans == MessageBoxResult.Cancel)
                     {
                         if (wasTopmost) SetPinned(true, false);
@@ -1131,7 +1136,7 @@ namespace KeyHUD
             };
             fontSliderHost.MouseEnter += (s, e) =>
             {
-                _hoveredSliderHintText = T("Text size (LCtrl + Wheel)", "字体大小 (左Ctrl + 滚轮)");
+                _hoveredSliderHintText = T("Text size (LCtrl + Wheel)", "字体大小 (左Ctrl + 滚轮)", "Textgröße (LStrg + Mausrad)");
                 ShowSliderHoverHint(_hoveredSliderHintText);
             };
             fontSliderHost.MouseLeave += (s, e) =>
@@ -1164,8 +1169,8 @@ namespace KeyHUD
             Action onAlphaEnter = () =>
             {
                 _hoveredSliderHintText = IsOpaqueTheme()
-                    ? T("Transparency locked (Slick Black)", "透明度已锁定 (极黑主题)")
-                    : T("HUD transparency", "HUD 透明度");
+                    ? T("Transparency locked (Slick Black)", "透明度已锁定 (极黑主题)", "Transparenz gesperrt (Tiefschwarz)")
+                    : T("HUD transparency", "HUD 透明度", "HUD-Transparenz");
                 ShowSliderHoverHint(_hoveredSliderHintText);
             };
             Action onAlphaLeave = () =>
@@ -1921,11 +1926,11 @@ namespace KeyHUD
             int clipCount = _items != null ? _items.Count : 0;
             string[] bootMessages = new[]
             {
-                T("MediaFoundation + Dual WASAPI Audio Engine", "正在初始化 MediaFoundation + 双路 WASAPI 音频引擎"),
-                hasMic ? T("Virtual Mic Route: CABLE Input Detected", "虚拟麦克风通道：已检测到 CABLE Input") : T("Audio Output: Headphones Mode Ready", "音频输出：耳机监听模式已就绪"),
-                clipCount > 0 ? T("Sound Library: " + clipCount + " Keybinds Indexed", "音效库：已索引 " + clipCount + " 个快捷键") : T("Sound Library: Portable Board Ready", "音效库：便携音效板已就绪"),
-                T("Loading HUD Themes & Visual Assets", "正在加载 HUD 主题与视觉资源"),
-                T("Binding Global Low-Level Keyboard Hook", "正在绑定全局底层快捷键监听")
+                T("MediaFoundation + Dual WASAPI Audio Engine", "正在初始化 MediaFoundation + 双路 WASAPI 音频引擎", "MediaFoundation + Dual-WASAPI-Audio-Engine"),
+                hasMic ? T("Virtual Mic Route: CABLE Input Detected", "虚拟麦克风通道：已检测到 CABLE Input", "Virtuelles Mikrofon: CABLE Input erkannt") : T("Audio Output: Headphones Mode Ready", "音频输出：耳机监听模式已就绪", "Audioausgabe: Kopfhörer-Modus bereit"),
+                clipCount > 0 ? T("Sound Library: " + clipCount + " Keybinds Indexed", "音效库：已索引 " + clipCount + " 个快捷键", "Sound-Bibliothek: " + clipCount + " Belegungen geladen") : T("Sound Library: Portable Board Ready", "音效库：便携音效板已就绪", "Sound-Bibliothek: Portables Board bereit"),
+                T("Loading HUD Themes & Visual Assets", "正在加载 HUD 主题与视觉资源", "Lade HUD-Designs & visuelle Assets"),
+                T("Binding Global Low-Level Keyboard Hook", "正在绑定全局底层快捷键监听", "Binde globalen Tastatur-Hook")
             };
             double[] bootStartSec = new[] { 0.20, 1.45, 2.75, 4.10, 5.45 };
             double[] bootDoneSec  = new[] { 1.35, 2.65, 4.00, 5.35, 6.75 };
@@ -2021,7 +2026,7 @@ namespace KeyHUD
 
             var verTag = new TextBlock
             {
-                Text = T("v1.0  •  STANDALONE", "v1.0  •  独立运行版"),
+                Text = T("v1.0  •  STANDALONE", "v1.0  •  独立运行版", "v1.0  •  STANDALONE"),
                 FontFamily = cons,
                 FontSize = 7.8,
                 FontWeight = FontWeights.Bold,
@@ -2963,21 +2968,21 @@ namespace KeyHUD
                 cm.Items.Add(mi);
             };
 
-            addItem(T("Audio Settings (Headphones & Virtual Mic)...", "音频与虚拟麦克风设置..."), ShowAudioSettingsPopup);
-            addItem(T("Import from Soundux", "从 Soundux 导入"), () => RunExternalImport(() => SoundboardLibrary.ImportFromSounduxAuto(_board), true));
+            addItem(T("Audio Settings (Headphones & Virtual Mic)...", "音频与虚拟麦克风设置...", "Audio-Einstellungen (Kopfhörer & Virt. Mikro)..."), ShowAudioSettingsPopup);
+            addItem(T("Import from Soundux", "从 Soundux 导入", "Aus Soundux importieren"), () => RunExternalImport(() => SoundboardLibrary.ImportFromSounduxAuto(_board), true));
             cm.Items.Add(new Separator());
-            addItem(T("Restore from Backup (.zip)...", "从备份恢复 (.zip)..."), RestoreProfileFromBackup);
-            addItem(T("Backup Profile (.zip)...", "备份所有配置 (.zip)..."), RunProfileBackup);
+            addItem(T("Restore from Backup (.zip)...", "从备份恢复 (.zip)...", "Aus Backup wiederherstellen (.zip)..."), RestoreProfileFromBackup);
+            addItem(T("Backup Profile (.zip)...", "备份所有配置 (.zip)...", "Profile sichern (.zip)..."), RunProfileBackup);
             cm.Items.Add(new Separator());
-            addItem(T("Reset Position (Center Screen)", "重置窗口位置（居中）"), CenterWindowOnScreen);
-            addItem(T("Open Custom Icons Folder", "打开自定义图标文件夹"), () => { try { Directory.CreateDirectory(_customIconsDir); Process.Start("explorer.exe", "\"" + _customIconsDir + "\""); } catch { } });
-            addItem(T("Assign Extra Import Folder...", "指定额外导入文件夹..."), PickExtraImportFolder);
-            addItem(_autoStartEnabled ? T("Start with Windows: ON", "开机自启动：已开启") : T("Start with Windows: OFF", "开机自启动：已关闭"), () => SetAutoStart(!_autoStartEnabled));
-            addItem(_isGhostLocked ? T("Unlock Ghost Mode (Ctrl+Alt+L)", "解除幽灵锁定 (Ctrl+Alt+L)") : T("Enable Ghost Lock (Ctrl+Alt+L)", "开启幽灵穿透锁定 (Ctrl+Alt+L)"), () => SetGhostLocked(!_isGhostLocked));
+            addItem(T("Reset Position (Center Screen)", "重置窗口位置（居中）", "Position zurücksetzen (Zentrieren)"), CenterWindowOnScreen);
+            addItem(T("Open Custom Icons Folder", "打开自定义图标文件夹", "Ordner für eigene Icons öffnen"), () => { try { Directory.CreateDirectory(_customIconsDir); Process.Start("explorer.exe", "\"" + _customIconsDir + "\""); } catch { } });
+            addItem(T("Assign Extra Import Folder...", "指定额外导入文件夹...", "Zusätzlichen Import-Ordner festlegen..."), PickExtraImportFolder);
+            addItem(_autoStartEnabled ? T("Start with Windows: ON", "开机自启动：已开启", "Mit Windows starten: AN") : T("Start with Windows: OFF", "开机自启动：已关闭", "Mit Windows starten: AUS"), () => SetAutoStart(!_autoStartEnabled));
+            addItem(_isGhostLocked ? T("Unlock Ghost Mode (Ctrl+Alt+L)", "解除幽灵锁定 (Ctrl+Alt+L)", "Ghost-Sperre aufheben (Strg+Alt+L)") : T("Enable Ghost Lock (Ctrl+Alt+L)", "开启幽灵穿透锁定 (Ctrl+Alt+L)", "Ghost-Sperre aktivieren (Strg+Alt+L)"), () => SetGhostLocked(!_isGhostLocked));
             cm.Items.Add(new Separator());
-            addItem(T("Show / Hide HUD (Ctrl+Alt+H)", "显示 / 隐藏 HUD (Ctrl+Alt+H)"), ToggleVisibility);
-            addItem(T("ReadMe.MD Guide", "使用说明 (说明.MD)"), ShowReadMePopup);
-            addItem(T("Exit", "退出 Key HUD"), () => Close());
+            addItem(T("Show / Hide HUD (Ctrl+Alt+H)", "显示 / 隐藏 HUD (Ctrl+Alt+H)", "HUD ein-/ausblenden (Strg+Alt+H)"), ToggleVisibility);
+            addItem(T("ReadMe.MD Guide", "使用说明 (说明.MD)", "ReadMe.MD Anleitung"), ShowReadMePopup);
+            addItem(T("Exit", "退出 Key HUD", "Beenden"), () => Close());
 
             cm.IsOpen = true;
         }
@@ -2991,7 +2996,7 @@ namespace KeyHUD
             WindowState = WindowState.Normal;
             Activate();
             SaveUiState();
-            ShowHeaderStatus(T("Centered", "已居中"), "#38BDF8", 2000);
+            ShowHeaderStatus(T("Centered", "已居中", "Zentriert"), "#38BDF8", 2000);
         }
 
         private Button MakeHeaderButton(string glyph, string tooltip, Action onClick)
@@ -3036,38 +3041,38 @@ namespace KeyHUD
             var rows = new Tuple<int, string, double>[][]
             {
                 new[] {
-                    Tuple.Create(27,T("ESC","退出"),0.90625), Tuple.Create(112,"F1",0.90625), Tuple.Create(113,"F2",0.90625), Tuple.Create(114,"F3",0.90625),
+                    Tuple.Create(27,T("ESC","退出","ESC"),0.90625), Tuple.Create(112,"F1",0.90625), Tuple.Create(113,"F2",0.90625), Tuple.Create(114,"F3",0.90625),
                     Tuple.Create(115,"F4",0.90625), Tuple.Create(116,"F5",0.90625), Tuple.Create(117,"F6",0.90625), Tuple.Create(118,"F7",0.90625),
                     Tuple.Create(119,"F8",0.90625), Tuple.Create(120,"F9",0.90625), Tuple.Create(121,"F10",0.90625), Tuple.Create(122,"F11",0.90625),
-                    Tuple.Create(123,"F12",0.90625), Tuple.Create(44,T("PRT","截屏"),0.90625), Tuple.Create(45,T("INS","插入"),0.90625), Tuple.Create(46,T("DEL","删除"),0.90625)
+                    Tuple.Create(123,"F12",0.90625), Tuple.Create(44,T("PRT","截屏","DRK"),0.90625), Tuple.Create(45,T("INS","插入","EIN"),0.90625), Tuple.Create(46,T("DEL","删除","ENT"),0.90625)
                 },
                 new[] {
-                    Tuple.Create(192,"~",0.92), Tuple.Create(49,"1",0.92), Tuple.Create(50,"2",0.92), Tuple.Create(51,"3",0.92),
+                    Tuple.Create(192,_germanMode ? "^" : "~",0.92), Tuple.Create(49,"1",0.92), Tuple.Create(50,"2",0.92), Tuple.Create(51,"3",0.92),
                     Tuple.Create(52,"4",0.92),  Tuple.Create(53,"5",0.92), Tuple.Create(54,"6",0.92), Tuple.Create(55,"7",0.92),
-                    Tuple.Create(56,"8",0.92),  Tuple.Create(57,"9",0.92), Tuple.Create(48,"0",0.92), Tuple.Create(189,"-",0.92),
-                    Tuple.Create(187,"=",0.92), Tuple.Create(8,T("⌫","退格"),1.54),  Tuple.Create(33,T("PU","上页"),1.00)
+                    Tuple.Create(56,"8",0.92),  Tuple.Create(57,"9",0.92), Tuple.Create(48,"0",0.92), Tuple.Create(189,_germanMode ? "ß" : "-",0.92),
+                    Tuple.Create(187,_germanMode ? "´" : "=",0.92), Tuple.Create(8,T("⌫","退格","⌫"),1.54),  Tuple.Create(33,T("PU","上页","B↑"),1.00)
                 },
                 new[] {
-                    Tuple.Create(9,T("TAB","制表"),1.25), Tuple.Create(81,"Q",0.95), Tuple.Create(87,"W",0.95), Tuple.Create(69,"E",0.95),
-                    Tuple.Create(82,"R",0.95),  Tuple.Create(84,"T",0.95), Tuple.Create(89,"Y",0.95), Tuple.Create(85,"U",0.95),
-                    Tuple.Create(73,"I",0.95),  Tuple.Create(79,"O",0.95), Tuple.Create(80,"P",0.95), Tuple.Create(219,"[",0.95),
-                    Tuple.Create(221,"]",0.95), Tuple.Create(220,"\\",0.90), Tuple.Create(34,T("PD","下页"),0.95)
+                    Tuple.Create(9,T("TAB","制表","TAB"),1.25), Tuple.Create(81,"Q",0.95), Tuple.Create(87,"W",0.95), Tuple.Create(69,"E",0.95),
+                    Tuple.Create(82,"R",0.95),  Tuple.Create(84,"T",0.95), _germanMode ? Tuple.Create(90,"Z",0.95) : Tuple.Create(89,"Y",0.95), Tuple.Create(85,"U",0.95),
+                    Tuple.Create(73,"I",0.95),  Tuple.Create(79,"O",0.95), Tuple.Create(80,"P",0.95), Tuple.Create(219,_germanMode ? "Ü" : "[",0.95),
+                    Tuple.Create(221,_germanMode ? "+" : "]",0.95), Tuple.Create(220,_germanMode ? "#" : "\\",0.90), Tuple.Create(34,T("PD","下页","B↓"),0.95)
                 },
                 new[] {
-                    Tuple.Create(20,T("CAP","大写"),1.45), Tuple.Create(65,"A",0.97), Tuple.Create(83,"S",0.97), Tuple.Create(68,"D",0.97),
+                    Tuple.Create(20,T("CAP","大写","FEST"),1.45), Tuple.Create(65,"A",0.97), Tuple.Create(83,"S",0.97), Tuple.Create(68,"D",0.97),
                     Tuple.Create(70,"F",0.97),   Tuple.Create(71,"G",0.97), Tuple.Create(72,"H",0.97), Tuple.Create(74,"J",0.97),
-                    Tuple.Create(75,"K",0.97),   Tuple.Create(76,"L",0.97), Tuple.Create(186,";",0.97), Tuple.Create(222,"'",0.97),
-                    Tuple.Create(13,T("↵","回车"),1.43),   Tuple.Create(36,T("HM","行首"),0.95)
+                    Tuple.Create(75,"K",0.97),   Tuple.Create(76,"L",0.97), Tuple.Create(186,_germanMode ? "Ö" : ";",0.97), Tuple.Create(222,_germanMode ? "Ä" : "'",0.97),
+                    Tuple.Create(13,T("↵","回车","↵"),1.43),   Tuple.Create(36,T("HM","行首","POS"),0.95)
                 },
                 new[] {
-                    Tuple.Create(160,T("SHF","换挡"),1.75), Tuple.Create(90,"Z",0.97), Tuple.Create(88,"X",0.97), Tuple.Create(67,"C",0.97),
+                    Tuple.Create(160,T("SHF","换挡","UMSCH"),1.75), _germanMode ? Tuple.Create(89,"Y",0.97) : Tuple.Create(90,"Z",0.97), Tuple.Create(88,"X",0.97), Tuple.Create(67,"C",0.97),
                     Tuple.Create(86,"V",0.97),    Tuple.Create(66,"B",0.97), Tuple.Create(78,"N",0.97), Tuple.Create(77,"M",0.97),
-                    Tuple.Create(188,",",0.97),   Tuple.Create(190,".",0.97), Tuple.Create(191,"/",0.97), Tuple.Create(161,"SHF",1.15),
-                    Tuple.Create(38,"↑",0.95),    Tuple.Create(35,T("EN","行尾"),0.95)
+                    Tuple.Create(188,",",0.97),   Tuple.Create(190,".",0.97), Tuple.Create(191,_germanMode ? "-" : "/",0.97), Tuple.Create(161,_germanMode ? "⇧" : "SHF",1.15),
+                    Tuple.Create(38,"↑",0.95),    Tuple.Create(35,T("EN","行尾","END"),0.95)
                 },
                 new[] {
-                    Tuple.Create(162,"CTL",1.15), Tuple.Create(91,"WIN",1.05), Tuple.Create(164,"ALT",1.05), Tuple.Create(32,T("SPACE","空格"),5.45),
-                    Tuple.Create(165,"ALT",0.95), Tuple.Create(-1,"FN",0.95),  Tuple.Create(163,"CTL",1.05),
+                    Tuple.Create(162,T("CTL","CTL","STRG"),1.15), Tuple.Create(91,"WIN",1.05), Tuple.Create(164,"ALT",1.05), Tuple.Create(32,T("SPACE","空格","LEERTASTE"),5.45),
+                    Tuple.Create(165,_germanMode ? "AGR" : "ALT",0.95), Tuple.Create(-1,"FN",0.95),  Tuple.Create(163,T("CTL","CTL","STRG"),1.05),
                     Tuple.Create(37,"←",0.95),    Tuple.Create(40,"↓",0.95),   Tuple.Create(39,"→",0.95)
                 }
             };
@@ -3099,7 +3104,7 @@ namespace KeyHUD
                 });
                 hdrGrid.Children.Add(new TextBlock
                 {
-                    Text = T("2-WAY", "中文双向"),
+                    Text = T("2-WAY", "中文双向", "DE 2-WEGE"),
                     FontFamily = activeKbFont,
                     FontSize = 4.9,
                     FontWeight = FontWeights.Bold,
@@ -3127,9 +3132,14 @@ namespace KeyHUD
                     double wUnits = k.Item3;
                     double w = wUnits * u - gap;
 
-                    double baseFz = ContainsCjk(lbl)
-                        ? Math.Min(9.2, Math.Max(5.6, (w - 2.4) / Math.Max(1, lbl.Length)))
-                        : ((lbl.Length >= 4 ? 8.2 : (lbl.Length == 3 ? 7.1 : (lbl.Length == 2 ? 8.8 : 12.6))) * (_legacyKeyboard ? 0.97 : 1.04));
+                    double baseFz;
+                    if (ContainsCjk(lbl))
+                        baseFz = Math.Min(9.2, Math.Max(5.6, (w - 2.4) / Math.Max(1, lbl.Length)));
+                    else
+                    {
+                        double rawFz = (lbl.Length >= 4 ? 8.2 : (lbl.Length == 3 ? 7.1 : (lbl.Length == 2 ? 8.8 : 12.6))) * (_legacyKeyboard ? 0.97 : 1.04);
+                        baseFz = lbl.Length >= 4 ? Math.Min(rawFz, Math.Max(5.1, (w - 2.2) / (lbl.Length * 0.62))) : rawFz;
+                    }
                     var tb = new TextBlock
                     {
                         Text = lbl,
@@ -3356,44 +3366,47 @@ namespace KeyHUD
                 if (isKey) _hintKeyRuns.Add(r); else _hintRestRuns.Add(r);
                 _toggleHintText.Inlines.Add(r);
             };
-            addHintPart("Ctrl", true);
+            addHintPart(T("Ctrl", "Ctrl", "Strg"), true);
             addHintPart(" + ", false);
             addHintPart("Alt", true);
             addHintPart(" + ", false);
             addHintPart("H", true);
-            addHintPart(T(" to show/hide.", " 显示/隐藏"), false);
+            addHintPart(T(" to show/hide.", " 显示/隐藏", " ein-/ausblenden."), false);
             foreach (var r in _hintKeyRuns) r.Foreground = BrushFromHex(_theme.MutedFg, 122);
             foreach (var r in _hintRestRuns) r.Foreground = BrushFromHex(_theme.MutedFg, 78);
         }
 
         private void ApplyLanguageStaticChrome()
         {
-            if (_assignText != null) { _assignText.FontFamily = _appFont; _assignText.Text = T("assign", "目录"); }
-            if (_saveText != null) { _saveText.FontFamily = _appFont; _saveText.Text = T("Save", "保存"); }
-            if (_readmeText != null) { _readmeText.FontFamily = _appFont; _readmeText.Text = T("ReadMe.MD", "说明.MD"); }
-            if (_clickLabel != null) { _clickLabel.FontFamily = _appFont; _clickLabel.Text = T("Click", "点击"); }
+            if (_assignText != null) { _assignText.FontFamily = _appFont; _assignText.Text = T("assign", "目录", "ordner"); }
+            if (_saveText != null) { _saveText.FontFamily = _appFont; _saveText.Text = T("Save", "保存", "Sichern"); }
+            if (_readmeText != null) { _readmeText.FontFamily = _appFont; _readmeText.Text = T("ReadMe.MD", "说明.MD", "ReadMe.MD"); }
+            if (_clickLabel != null) { _clickLabel.FontFamily = _appFont; _clickLabel.Text = T("Click", "点击", "Klick"); }
             if (_sliderHoverHint != null) _sliderHoverHint.FontFamily = _appFont;
-            if (_backupBtn != null) _backupBtn.ToolTip = T("Backup sounds, bindings, custom icons & HUD settings to .zip", "将音效、快捷键、图标和设置备份为 .zip");
-            if (_saveBtn != null) _saveBtn.ToolTip = T("Save pending changes (deletes, icon swaps, custom icons, renames)", "保存尚未提交的修改（删除、换图标、重命名、分类等）");
-            if (_ghostBtn != null) _ghostBtn.ToolTip = T("Ghost / Game Lock: clicks pass through HUD to games. Press Ctrl+Alt+L or use System Tray to unlock.", "幽灵/游戏穿透锁定：鼠标点击可穿透 HUD 直接操作游戏。按 Ctrl+Alt+L 或托盘菜单解锁。");
-            if (_readmeBtn != null) _readmeBtn.ToolTip = T("Open quick guide explaining how everything in Key HUD works", "打开 Key HUD 使用说明与隐藏功能设置");
-            if (_clickTogglePill != null) _clickTogglePill.ToolTip = T("Enable double-clicking sound tiles to trigger them live", "开启后可双击音效磁贴直接播放");
-            if (_autoStartBtn != null) _autoStartBtn.ToolTip = T("Start with Windows", "开机自启动");
-            if (_pinBtn != null) _pinBtn.ToolTip = T("Pin always on top", "窗口始终置顶");
-            if (_kbToggleBtn != null) _kbToggleBtn.ToolTip = T("Show / hide mini keyboard", "显示 / 隐藏迷你键盘");
-            if (_syncBtn != null) _syncBtn.ToolTip = T("Import new audio clips from Downloads / assigned folder", "从下载目录/指定目录一键导入新音效并自动绑定");
-            if (_traySideBtn != null) _traySideBtn.ToolTip = T("Key HUD Menu (Audio Settings, Backup, Import, Profiles...)", "Key HUD 菜单（音频设置、导入、备份、窗口居中等）");
+            if (_clockText != null) _clockText.Text = DateTime.Now.ToString(_germanMode ? "HH:mm:ss" : "h:mm:ss tt");
+            if (_backupBtn != null) _backupBtn.ToolTip = T("Backup sounds, bindings, custom icons & HUD settings to .zip", "将音效、快捷键、图标和设置备份为 .zip", "Sounds, Tastenbelegungen, eigene Icons & HUD-Einstellungen als .zip sichern");
+            if (_saveBtn != null) _saveBtn.ToolTip = T("Save pending changes (deletes, icon swaps, custom icons, renames)", "保存尚未提交的修改（删除、换图标、重命名、分类等）", "Ausstehende Änderungen speichern (Löschungen, Icons, Namen, Kategorien)");
+            if (_ghostBtn != null) _ghostBtn.ToolTip = T("Ghost / Game Lock: clicks pass through HUD to games. Press Ctrl+Alt+L or use System Tray to unlock.", "幽灵/游戏穿透锁定：鼠标点击可穿透 HUD 直接操作游戏。按 Ctrl+Alt+L 或托盘菜单解锁。", "Ghost-/Spiel-Sperre: Klicks gehen direkt durch das HUD ins Spiel. Zum Entsperren Strg+Alt+L drücken oder Tray-Menü nutzen.");
+            if (_readmeBtn != null) _readmeBtn.ToolTip = T("Open quick guide explaining how everything in Key HUD works", "打开 Key HUD 使用说明与隐藏功能设置", "Kurzanleitung mit allen Funktionen und versteckten Extras öffnen");
+            if (_clickTogglePill != null) _clickTogglePill.ToolTip = T("Enable double-clicking sound tiles to trigger them live", "开启后可双击音效磁贴直接播放", "Aktivieren, um Sound-Kacheln per Doppelklick live abzuspielen");
+            if (_autoStartBtn != null) _autoStartBtn.ToolTip = T("Start with Windows", "开机自启动", "Mit Windows starten");
+            if (_pinBtn != null) _pinBtn.ToolTip = T("Pin always on top", "窗口始终置顶", "Immer im Vordergrund halten");
+            if (_kbToggleBtn != null) UpdateKbToggleVisual();
+            if (_syncBtn != null) _syncBtn.ToolTip = T("Import new audio clips from Downloads / assigned folder", "从下载目录/指定目录一键导入新音效并自动绑定", "Neue Audio-Clips aus Downloads / zugewiesenem Ordner importieren");
+            if (_traySideBtn != null) _traySideBtn.ToolTip = T("Key HUD Menu (Audio Settings, Backup, Import, Profiles...)", "Key HUD 菜单（音频设置、导入、备份、窗口居中等）", "Key HUD Menü (Audio, Backup, Import, Position...)");
 
             RebuildToggleHintRuns();
             UpdateGhostButtonVisual();
             UpdateAssignButtonVisual();
+            UpdatePinButtonVisual();
             UpdateAudioStatus();
             if (_countLabel != null) _countLabel.Text = FormatCountHeader();
         }
 
-        private void SetChineseMode(bool enabled)
+        private void SetLanguage(string lang)
         {
-            _chineseMode = enabled;
+            if (lang != "zh" && lang != "de") lang = "en";
+            _language = lang;
             _appFont = _chineseMode ? new FontFamily("Microsoft YaHei UI, Segoe UI") : new FontFamily("Montserrat, Microsoft YaHei UI, Segoe UI");
             _kbFont = _chineseMode ? new FontFamily("Microsoft YaHei UI, Bahnschrift, Segoe UI") : new FontFamily("Bahnschrift, Microsoft YaHei UI, Segoe UI");
             BuildSquareMiniKeyboard();
@@ -3413,7 +3426,7 @@ namespace KeyHUD
         {
             return _activeProfile == 1
                 ? ("(" + _items.Count + ")")
-                : (T("(P", "(方案") + _activeProfile + " • " + _items.Count + ")");
+                : (T("(P", "(方案", "(P") + _activeProfile + " • " + _items.Count + ")");
         }
 
         private bool SwitchProfile(int targetSlot, Window ownerDlg)
@@ -3430,8 +3443,9 @@ namespace KeyHUD
                     if (wasTop) parentWin.Topmost = false;
                     var ans = MessageBox.Show(parentWin,
                         T("Profile " + _activeProfile + " has unsaved edits.\n\nSave changes to Profile " + _activeProfile + " before switching to Profile " + clamped + "?",
-                          "方案 " + _activeProfile + " 有尚未保存的修改。\n\n切换到方案 " + clamped + " 前是否先保存？"),
-                        T("Unsaved Profile Edits", "未保存的方案修改"), MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+                          "方案 " + _activeProfile + " 有尚未保存的修改。\n\n切换到方案 " + clamped + " 前是否先保存？",
+                          "Profil " + _activeProfile + " hat ungespeicherte Änderungen.\n\nÄnderungen in Profil " + _activeProfile + " speichern, bevor zu Profil " + clamped + " gewechselt wird?"),
+                        T("Unsaved Profile Edits", "未保存的方案修改", "Ungespeicherte Profil-Änderungen"), MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
                     if (ans == MessageBoxResult.Cancel) return false;
                     if (ans == MessageBoxResult.Yes) CommitPendingEdits(false);
                 }
@@ -3456,7 +3470,7 @@ namespace KeyHUD
             LoadKeybinds();
             ApplyTheme();
             SaveUiState();
-            ShowHeaderStatus(T("Profile ", "方案 ") + clamped, "#7DD3FC", 2200);
+            ShowHeaderStatus(T("Profile ", "方案 ", "Profil ") + clamped, "#7DD3FC", 2200);
             return true;
         }
 
@@ -3985,17 +3999,17 @@ namespace KeyHUD
                 _trayIcon.Visible = true;
 
                 var menu = new Forms.ContextMenuStrip();
-                menu.Items.Add(T("Audio Settings (Headphones & Virtual Mic)...", "音频与虚拟麦克风设置..."), null, (s, e) => Dispatcher.BeginInvoke(new Action(ShowAudioSettingsPopup)));
-                menu.Items.Add(T("Import from Soundux", "从 Soundux 导入"), null, (s, e) => Dispatcher.BeginInvoke(new Action(() => RunExternalImport(() => SoundboardLibrary.ImportFromSounduxAuto(_board), true))));
+                menu.Items.Add(T("Audio Settings (Headphones & Virtual Mic)...", "音频与虚拟麦克风设置...", "Audio-Einstellungen (Kopfhörer & Virt. Mikro)..."), null, (s, e) => Dispatcher.BeginInvoke(new Action(ShowAudioSettingsPopup)));
+                menu.Items.Add(T("Import from Soundux", "从 Soundux 导入", "Aus Soundux importieren"), null, (s, e) => Dispatcher.BeginInvoke(new Action(() => RunExternalImport(() => SoundboardLibrary.ImportFromSounduxAuto(_board), true))));
                 menu.Items.Add(new Forms.ToolStripSeparator());
-                menu.Items.Add(T("Show / Hide HUD", "显示 / 隐藏 HUD"), null, (s, e) => Dispatcher.BeginInvoke(new Action(ToggleVisibility)));
-                menu.Items.Add(T("Pin / Unpin Always on Top", "切换窗口置顶"), null, (s, e) => Dispatcher.BeginInvoke(new Action(() => SetPinned(!_isPinned, true))));
-                menu.Items.Add(T("Ghost / Game Lock (Ctrl+Alt+L)", "幽灵 / 游戏穿透锁定 (Ctrl+Alt+L)"), null, (s, e) => Dispatcher.BeginInvoke(new Action(() => SetGhostLocked(!_isGhostLocked))));
-                menu.Items.Add(T("Start with Windows", "开机自启动"), null, (s, e) => Dispatcher.BeginInvoke(new Action(() => SetAutoStart(!_autoStartEnabled))));
-                menu.Items.Add(T("Assign Extra Import Folder...", "指定额外导入文件夹..."), null, (s, e) => Dispatcher.BeginInvoke(new Action(PickExtraImportFolder)));
-                menu.Items.Add(T("Toggle Mini Keyboard", "显示 / 隐藏迷你键盘"), null, (s, e) => Dispatcher.BeginInvoke(new Action(() => SetKeyboardVisible(!_showKeyboard, true))));
+                menu.Items.Add(T("Show / Hide HUD", "显示 / 隐藏 HUD", "HUD ein-/ausblenden"), null, (s, e) => Dispatcher.BeginInvoke(new Action(ToggleVisibility)));
+                menu.Items.Add(T("Pin / Unpin Always on Top", "切换窗口置顶", "Immer im Vordergrund umschalten"), null, (s, e) => Dispatcher.BeginInvoke(new Action(() => SetPinned(!_isPinned, true))));
+                menu.Items.Add(T("Ghost / Game Lock (Ctrl+Alt+L)", "幽灵 / 游戏穿透锁定 (Ctrl+Alt+L)", "Ghost-/Spiel-Sperre (Strg+Alt+L)"), null, (s, e) => Dispatcher.BeginInvoke(new Action(() => SetGhostLocked(!_isGhostLocked))));
+                menu.Items.Add(T("Start with Windows", "开机自启动", "Mit Windows starten"), null, (s, e) => Dispatcher.BeginInvoke(new Action(() => SetAutoStart(!_autoStartEnabled))));
+                menu.Items.Add(T("Assign Extra Import Folder...", "指定额外导入文件夹...", "Zusätzlichen Import-Ordner festlegen..."), null, (s, e) => Dispatcher.BeginInvoke(new Action(PickExtraImportFolder)));
+                menu.Items.Add(T("Toggle Mini Keyboard", "显示 / 隐藏迷你键盘", "Mini-Tastatur ein-/ausblenden"), null, (s, e) => Dispatcher.BeginInvoke(new Action(() => SetKeyboardVisible(!_showKeyboard, true))));
 
-                var themeMenu = new Forms.ToolStripMenuItem(T("Theme", "主题"));
+                var themeMenu = new Forms.ToolStripMenuItem(T("Theme", "主题", "Design"));
                 foreach (var tp in _themes.Where(t => !t.IsSecret))
                 {
                     var id = tp.Id;
@@ -4003,7 +4017,7 @@ namespace KeyHUD
                 }
                 menu.Items.Add(themeMenu);
 
-                _trayAlphaMenu = new Forms.ToolStripMenuItem(T("Transparency", "透明度"));
+                _trayAlphaMenu = new Forms.ToolStripMenuItem(T("Transparency", "透明度", "Transparenz"));
                 foreach (int pct in new[] { 35, 55, 72, 85, 95 })
                 {
                     int pVal = pct;
@@ -4015,16 +4029,16 @@ namespace KeyHUD
                 menu.Items.Add(_trayAlphaMenu);
 
                 menu.Items.Add(new Forms.ToolStripSeparator());
-                menu.Items.Add(T("Import New Audio (Downloads / Folder)", "导入新音频（下载 / 目录）"), null, (s, e) => Dispatcher.BeginInvoke(new Action(TriggerSelfSync)));
-                menu.Items.Add(T("Open Custom Icons Folder", "打开自定义图标文件夹"), null, (s, e) =>
+                menu.Items.Add(T("Import New Audio (Downloads / Folder)", "导入新音频（下载 / 目录）", "Neue Sounds importieren (Downloads / Ordner)"), null, (s, e) => Dispatcher.BeginInvoke(new Action(TriggerSelfSync)));
+                menu.Items.Add(T("Open Custom Icons Folder", "打开自定义图标文件夹", "Ordner für eigene Icons öffnen"), null, (s, e) =>
                 {
                     try { Directory.CreateDirectory(_customIconsDir); Process.Start("explorer.exe", "\"" + _customIconsDir + "\""); } catch { }
                 });
-                menu.Items.Add(T("Backup Profile (.zip)...", "备份配置 (.zip)..."), null, (s, e) => Dispatcher.BeginInvoke(new Action(RunProfileBackup)));
-                menu.Items.Add(T("Restore from Backup (.zip)...", "恢复备份 (.zip)..."), null, (s, e) => Dispatcher.BeginInvoke(new Action(RestoreProfileFromBackup)));
-                menu.Items.Add(T("Reset Position (Center Screen)", "重置窗口位置（居中）"), null, (s, e) => Dispatcher.BeginInvoke(new Action(CenterWindowOnScreen)));
-                menu.Items.Add(T("ReadMe.MD Guide", "使用说明 (说明.MD)"), null, (s, e) => Dispatcher.BeginInvoke(new Action(ShowReadMePopup)));
-                menu.Items.Add(T("Reload Soundboard", "重新加载音效板"), null, (s, e) => Dispatcher.BeginInvoke(new Action(() =>
+                menu.Items.Add(T("Backup Profile (.zip)...", "备份配置 (.zip)...", "Profile sichern (.zip)..."), null, (s, e) => Dispatcher.BeginInvoke(new Action(RunProfileBackup)));
+                menu.Items.Add(T("Restore from Backup (.zip)...", "恢复备份 (.zip)...", "Aus Backup wiederherstellen (.zip)..."), null, (s, e) => Dispatcher.BeginInvoke(new Action(RestoreProfileFromBackup)));
+                menu.Items.Add(T("Reset Position (Center Screen)", "重置窗口位置（居中）", "Position zurücksetzen (Zentrieren)"), null, (s, e) => Dispatcher.BeginInvoke(new Action(CenterWindowOnScreen)));
+                menu.Items.Add(T("ReadMe.MD Guide", "使用说明 (说明.MD)", "ReadMe.MD Anleitung"), null, (s, e) => Dispatcher.BeginInvoke(new Action(ShowReadMePopup)));
+                menu.Items.Add(T("Reload Soundboard", "重新加载音效板", "Soundboard neu laden"), null, (s, e) => Dispatcher.BeginInvoke(new Action(() =>
                 {
                     _board = SoundboardLibrary.LoadOrMigrate();
                     _stagedIconSources.Clear();
@@ -4034,7 +4048,7 @@ namespace KeyHUD
                     LoadKeybinds();
                     ApplyTheme();
                 })));
-                menu.Items.Add(T("Exit", "退出"), null, (s, e) => Dispatcher.BeginInvoke(new Action(() => Close())));
+                menu.Items.Add(T("Exit", "退出", "Beenden"), null, (s, e) => Dispatcher.BeginInvoke(new Action(() => Close())));
 
                 _trayIcon.ContextMenuStrip = menu;
                 _trayIcon.MouseClick += (s, e) =>
@@ -4281,9 +4295,10 @@ namespace KeyHUD
                     var emptyHint = new TextBlock
                     {
                         Text = _activeProfile == 1
-                            ? T("Drop .mp3 / .wav / .m4a / .flac files here — or click purple ⬇ to import!", "拖入 .mp3 / .wav / .m4a / .flac 音频文件 — 或点击右侧紫色 ⬇ 自动导入！")
+                            ? T("Drop .mp3 / .wav / .m4a / .flac files here — or click purple ⬇ to import!", "拖入 .mp3 / .wav / .m4a / .flac 音频文件 — 或点击右侧紫色 ⬇ 自动导入！", "Ziehe .mp3 / .wav / .m4a / .flac Dateien hierher — oder klicke auf lila ⬇ zum Importieren!")
                             : T("Profile " + _activeProfile + " is empty — drop audio files here, click purple ⬇ to import, or switch back to Profile 1 in ReadMe.MD!",
-                                "方案 " + _activeProfile + " 目前为空 — 拖入音频文件、点击紫色 ⬇ 导入，或在「说明.MD」中切回方案 1！"),
+                                "方案 " + _activeProfile + " 目前为空 — 拖入音频文件、点击紫色 ⬇ 导入，或在「说明.MD」中切回方案 1！",
+                                "Profil " + _activeProfile + " ist leer — ziehe Audiodateien hierher, klicke auf lila ⬇ zum Importieren oder wechsle in ReadMe.MD zurück zu Profil 1!"),
                         FontFamily = _appFont,
                         FontSize = 9.0,
                         Foreground = BrushFromHex(_theme.MutedFg, 200),
@@ -5098,15 +5113,15 @@ namespace KeyHUD
         private ContextMenu BuildCardContextMenu(KeybindItem item)
         {
             var cm = new ContextMenu();
-            var mPreview = new MenuItem { Header = T("Local Ear-Check (Headphones Only)", "本地试听（仅耳机播放）") };
+            var mPreview = new MenuItem { Header = T("Local Ear-Check (Headphones Only)", "本地试听（仅耳机播放）", "Lokal vorhören (nur Kopfhörer)") };
             mPreview.Click += (s, e) => PlayLocalEarCheck(item);
-            var mStopPreview = new MenuItem { Header = T("Stop Ear-Check", "停止试听") };
-            mStopPreview.Click += (s, e) => { StopLocalEarCheck(); ShowHeaderStatus(T("Ear-check stopped", "已停止试听"), "#94A3B8", 1600); };
+            var mStopPreview = new MenuItem { Header = T("Stop Ear-Check", "停止试听", "Vorhören stoppen") };
+            mStopPreview.Click += (s, e) => { StopLocalEarCheck(); ShowHeaderStatus(T("Ear-check stopped", "已停止试听", "Vorhören gestoppt"), "#94A3B8", 1600); };
 
-            var mRebind = new MenuItem { Header = T("Change Keybind...", "修改快捷键...") };
+            var mRebind = new MenuItem { Header = T("Change Keybind...", "修改快捷键...", "Tastenbelegung ändern...") };
             mRebind.Click += (s, e) => PromptRebindTile(item);
 
-            var mVol = new MenuItem { Header = T("Clip Volume (", "单曲音量 (") + ((int)Math.Round(item.ClipVolume * 100)) + "%)" };
+            var mVol = new MenuItem { Header = T("Clip Volume (", "单曲音量 (", "Clip-Lautstärke (") + ((int)Math.Round(item.ClipVolume * 100)) + "%)" };
             foreach (int pct in new[] { 25, 50, 75, 100, 125, 150 })
             {
                 double v = pct / 100.0;
@@ -5122,25 +5137,25 @@ namespace KeyHUD
                     if (SoundboardLibrary.SetSoundVolume(_board, item.SoundId, v, false))
                     {
                         item.ClipVolume = v;
-                        mVol.Header = T("Clip Volume (", "单曲音量 (") + pctCap + "%)";
+                        mVol.Header = T("Clip Volume (", "单曲音量 (", "Clip-Lautstärke (") + pctCap + "%)";
                         foreach (MenuItem mi in mVol.Items.OfType<MenuItem>())
                             mi.IsChecked = string.Equals(Convert.ToString(mi.Header), pctCap + "%", StringComparison.Ordinal);
                         MarkUnsavedEdits();
-                        ShowHeaderStatus(T("Vol ", "音量 ") + pctCap + "% *", "#38BDF8", 1800);
+                        ShowHeaderStatus(T("Vol ", "音量 ", "Lautst. ") + pctCap + "% *", "#38BDF8", 1800);
                     }
                 };
                 mVol.Items.Add(sub);
             }
 
-            var mCategory = new MenuItem { Header = T("Category", "分类") };
+            var mCategory = new MenuItem { Header = T("Category", "分类", "Kategorie") };
 
-            var mRename = new MenuItem { Header = T("Rename Label...", "重命名标签...") };
+            var mRename = new MenuItem { Header = T("Rename Label...", "重命名标签...", "Umbenennen...") };
             mRename.Click += (s, e) => PromptRenameTile(item);
-            var mReroll = new MenuItem { Header = T("Re-roll Random Icon", "随机更换图标") };
+            var mReroll = new MenuItem { Header = T("Re-roll Random Icon", "随机更换图标", "Zufalls-Icon neu würfeln") };
             mReroll.Click += (s, e) => RerollItemIcon(item);
-            var mPick = new MenuItem { Header = T("Upload / Pick Custom Icon (≤14×14 or auto-fit)...", "上传 / 选择自定义图标 (≤14×14 自动适配)...") };
+            var mPick = new MenuItem { Header = T("Upload / Pick Custom Icon (≤14×14 or auto-fit)...", "上传 / 选择自定义图标 (≤14×14 自动适配)...", "Eigenes Icon wählen (≤14×14 oder Auto-Fit)...") };
             mPick.Click += (s, e) => PickCustomIconForItem(item);
-            var mRemove = new MenuItem { Header = T("Remove / Unbind Sound", "移除音效绑定") };
+            var mRemove = new MenuItem { Header = T("Remove / Unbind Sound", "移除音效绑定", "Sound entfernen / lösen") };
             mRemove.Click += (s, e) => RemoveSoundItem(item);
 
             cm.Items.Add(mPreview);
@@ -5163,7 +5178,7 @@ namespace KeyHUD
                 bool isUncat = string.IsNullOrWhiteSpace(item.TabName);
                 var mNone = new MenuItem
                 {
-                    Header = T("No Category (Top List)", "无分类（置顶列表）"),
+                    Header = T("No Category (Top List)", "无分类（置顶列表）", "Keine Kategorie (Ganz oben)"),
                     IsCheckable = true,
                     IsChecked = isUncat
                 };
@@ -5197,7 +5212,7 @@ namespace KeyHUD
                 }
 
                 mCategory.Items.Add(new Separator());
-                var mNewCat = new MenuItem { Header = T("+ New Category...", "+ 新建分类...") };
+                var mNewCat = new MenuItem { Header = T("+ New Category...", "+ 新建分类...", "+ Neue Kategorie...") };
                 mNewCat.Click += (cs, ce) => PromptNewCategoryForItem(item);
                 mCategory.Items.Add(mNewCat);
             };
@@ -5213,7 +5228,7 @@ namespace KeyHUD
                 MarkUnsavedEdits();
                 LoadKeybinds();
                 ApplyTheme();
-                string msg = cleanTarget.Length == 0 ? "Moved to top *" : ("→ " + cleanTarget + " *");
+                string msg = cleanTarget.Length == 0 ? T("Moved to top *", "已移至顶部 *", "Nach oben verschoben *") : ("→ " + cleanTarget + " *");
                 ShowHeaderStatus(msg, "#38BDF8", 2200);
             }
         }
@@ -5227,7 +5242,7 @@ namespace KeyHUD
                 if (wasTopmost) Topmost = false;
                 var dlg = new Window
                 {
-                    Title = "New Category",
+                    Title = T("New Category", "新建分类", "Neue Kategorie"),
                     Width = 290,
                     Height = 112,
                     WindowStyle = WindowStyle.None,
@@ -5248,7 +5263,7 @@ namespace KeyHUD
                 var sp = new StackPanel();
                 sp.Children.Add(new TextBlock
                 {
-                    Text = T("Category for \"" + GetDisplayLabel(item) + "\" (blank = top list):", "为「" + GetDisplayLabel(item) + "」设置分类（留空 = 置顶）："),
+                    Text = T("Category for \"" + GetDisplayLabel(item) + "\" (blank = top list):", "为「" + GetDisplayLabel(item) + "」设置分类（留空 = 置顶）：", "Kategorie für \"" + GetDisplayLabel(item) + "\" (leer = ganz oben):"),
                     FontFamily = _appFont,
                     FontSize = 8.5,
                     Foreground = BrushFromHex("#E2E8F0"),
@@ -5269,8 +5284,8 @@ namespace KeyHUD
                 sp.Children.Add(tb);
 
                 var btnRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0) };
-                var okBtn = new Button { Content = T("Move", "移动"), Width = 54, Height = 22, Margin = new Thickness(0, 0, 5, 0), IsDefault = true, FontFamily = _appFont, FontSize = 9 };
-                var cancelBtn = new Button { Content = T("Cancel", "取消"), Width = 54, Height = 22, IsCancel = true, FontFamily = _appFont, FontSize = 9 };
+                var okBtn = new Button { Content = T("Move", "移动", "Versch."), Width = 58, Height = 22, Margin = new Thickness(0, 0, 5, 0), IsDefault = true, FontFamily = _appFont, FontSize = 9 };
+                var cancelBtn = new Button { Content = T("Cancel", "取消", "Abbrechen"), Width = 64, Height = 22, IsCancel = true, FontFamily = _appFont, FontSize = 9 };
                 okBtn.Click += (s, e) => { dlg.DialogResult = true; dlg.Close(); };
                 btnRow.Children.Add(okBtn);
                 btnRow.Children.Add(cancelBtn);
@@ -5463,7 +5478,7 @@ namespace KeyHUD
                 var sp = new StackPanel();
                 sp.Children.Add(new TextBlock
                 {
-                    Text = T("Rename \"" + item.SoundName + "\" (leave blank to reset):", "重命名「" + item.SoundName + "」（留空恢复原名）："),
+                    Text = T("Rename \"" + item.SoundName + "\" (leave blank to reset):", "重命名「" + item.SoundName + "」（留空恢复原名）：", "\"" + item.SoundName + "\" umbenennen (leer = zurücksetzen):"),
                     FontFamily = _appFont,
                     FontSize = 8.5,
                     Foreground = BrushFromHex("#E2E8F0"),
@@ -5485,8 +5500,8 @@ namespace KeyHUD
                 sp.Children.Add(tb);
 
                 var btnRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0) };
-                var okBtn = new Button { Content = T("Save", "确定"), Width = 54, Height = 22, Margin = new Thickness(0, 0, 5, 0), IsDefault = true, FontFamily = _appFont, FontSize = 9 };
-                var cancelBtn = new Button { Content = T("Cancel", "取消"), Width = 54, Height = 22, IsCancel = true, FontFamily = _appFont, FontSize = 9 };
+                var okBtn = new Button { Content = T("Save", "确定", "Speichern"), Width = 64, Height = 22, Margin = new Thickness(0, 0, 5, 0), IsDefault = true, FontFamily = _appFont, FontSize = 9 };
+                var cancelBtn = new Button { Content = T("Cancel", "取消", "Abbrechen"), Width = 64, Height = 22, IsCancel = true, FontFamily = _appFont, FontSize = 9 };
                 okBtn.Click += (s, e) => { dlg.DialogResult = true; dlg.Close(); };
                 btnRow.Children.Add(okBtn);
                 btnRow.Children.Add(cancelBtn);
@@ -5770,7 +5785,7 @@ namespace KeyHUD
                 hdrGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 var titleTb = new TextBlock
                 {
-                    Text = T("Rebind: ", "修改快捷键：") + GetDisplayLabel(item),
+                    Text = T("Rebind: ", "修改快捷键：", "Neu belegen: ") + GetDisplayLabel(item),
                     FontFamily = _appFont,
                     FontSize = 9.5,
                     FontWeight = FontWeights.Bold,
@@ -5778,13 +5793,13 @@ namespace KeyHUD
                     TextTrimming = TextTrimming.CharacterEllipsis,
                     VerticalAlignment = VerticalAlignment.Center
                 };
-                var xBtn = MakeHeaderButton("×", T("Cancel", "取消"), () => dlg.Close());
+                var xBtn = MakeHeaderButton("×", T("Cancel", "取消", "Abbrechen"), () => dlg.Close());
                 Grid.SetColumn(titleTb, 0); Grid.SetColumn(xBtn, 1);
                 hdrGrid.Children.Add(titleTb); hdrGrid.Children.Add(xBtn);
                 sp.Children.Add(hdrGrid);
 
                 var suggested = SoundboardLibrary.SuggestNextFreeMacro(_board);
-                string curLine = T("Current: ", "当前：") + item.DisplayKey + (suggested != null ? (T("   •   Suggested free: ", "   •   推荐空闲：") + suggested.Label) : "");
+                string curLine = T("Current: ", "当前：", "Aktuell: ") + item.DisplayKey + (suggested != null ? (T("   •   Suggested free: ", "   •   推荐空闲：", "   •   Freier Vorschlag: ") + suggested.Label) : "");
                 sp.Children.Add(new TextBlock
                 {
                     Text = curLine,
@@ -5804,7 +5819,7 @@ namespace KeyHUD
                 };
                 var promptText = new TextBlock
                 {
-                    Text = T("Press new key combo (e.g. Ctrl + F9)...", "请按下新的组合键（例如 Ctrl + F9）..."),
+                    Text = T("Press new key combo (e.g. Ctrl + F9)...", "请按下新的组合键（例如 Ctrl + F9）...", "Neue Tastenkombination drücken (z. B. Strg + F9)..."),
                     FontFamily = _appFont,
                     FontSize = 9.2,
                     FontWeight = FontWeights.SemiBold,
@@ -5816,7 +5831,7 @@ namespace KeyHUD
 
                 var errText = new TextBlock
                 {
-                    Text = T("Press Esc to cancel", "按 Esc 取消"),
+                    Text = T("Press Esc to cancel", "按 Esc 取消", "Esc zum Abbrechen drücken"),
                     FontFamily = _appFont,
                     FontSize = 7.8,
                     Foreground = BrushFromHex(_theme.MutedFg, 180),
@@ -5851,7 +5866,7 @@ namespace KeyHUD
 
                     if (keys.Count == 1 && (vk < 112 || vk > 123))
                     {
-                        errText.Text = T("Use Ctrl / Shift / Alt + key (or F1-F12)", "请使用 Ctrl / Shift / Alt + 按键（或 F1-F12）");
+                        errText.Text = T("Use Ctrl / Shift / Alt + key (or F1-F12)", "请使用 Ctrl / Shift / Alt + 按键（或 F1-F12）", "Nutze Strg / Umschalt / Alt + Taste (oder F1-F12)");
                         errText.Foreground = BrushFromHex("#FBBF24");
                         return;
                     }
@@ -5860,7 +5875,7 @@ namespace KeyHUD
                     if (!string.IsNullOrEmpty(err))
                     {
                         promptText.Text = SoundboardLibrary.FormatKeySequence(keys.ToArray());
-                        errText.Text = T("Conflict: ", "冲突：") + err;
+                        errText.Text = T("Conflict: ", "冲突：", "Konflikt: ") + err;
                         errText.Foreground = BrushFromHex("#F87171");
                         return;
                     }
@@ -5929,14 +5944,14 @@ namespace KeyHUD
 
                 var hdrText = new TextBlock
                 {
-                    Text = T("Audio Routing  —  Standalone Engine", "音频路由  —  独立音频引擎"),
+                    Text = T("Audio Routing  —  Standalone Engine", "音频路由  —  独立音频引擎", "Audio-Routing  —  Standalone-Engine"),
                     FontFamily = _appFont,
                     FontSize = 10.5,
                     FontWeight = FontWeights.Bold,
                     Foreground = BrushFromHex(_theme.TitleFg),
                     VerticalAlignment = VerticalAlignment.Center
                 };
-                var closeBtn = MakeHeaderButton("×", T("Close audio settings", "关闭音频设置"), () => dlg.Close());
+                var closeBtn = MakeHeaderButton("×", T("Close audio settings", "关闭音频设置", "Audio-Einstellungen schließen"), () => dlg.Close());
                 Grid.SetColumn(hdrText, 0); Grid.SetColumn(closeBtn, 1);
                 topBar.Children.Add(hdrText); topBar.Children.Add(closeBtn);
                 root.Children.Add(topBar);
@@ -5967,7 +5982,10 @@ namespace KeyHUD
                       + "3. Keep your real voice too: click 'Windows Mic Settings' → double-click your real mic → Listen tab → check 'Listen to this device' → pick CABLE Input → Apply. Then pick CABLE Output as your mic in VRChat / Discord.",
                         "1. 点击「免费获取 VB-CABLE」→ 解压 → 右键 VBCABLE_Setup_x64.exe → 以管理员身份运行 → 点击 Install Driver 安装驱动。\n"
                       + "2. 回到这里点击下方「自动检测虚拟声卡」（无需重启本软件）。\n"
-                      + "3. 同时保留真人语音：点击「Windows 麦克风设置」→ 双击你的真实麦克风 →「侦听」标签 → 勾选「侦听此设备」→ 选择 CABLE Input → 应用。最后在 VRChat / Discord 中将输入麦克风设为 CABLE Output 即可！")
+                      + "3. 同时保留真人语音：点击「Windows 麦克风设置」→ 双击你的真实麦克风 →「侦听」标签 → 勾选「侦听此设备」→ 选择 CABLE Input → 应用。最后在 VRChat / Discord 中将输入麦克风设为 CABLE Output 即可！",
+                        "1. Klicke auf „VB-CABLE (Gratis)“ → entpacken → Rechtsklick auf VBCABLE_Setup_x64.exe → Als Administrator ausführen → Install Driver.\n"
+                      + "2. Klicke unten auf „Kabel erkennen“ (kein Neustart nötig).\n"
+                      + "3. Eigene Stimme behalten: „Windows Mikro-Einstellungen“ öffnen → Doppelklick auf dein echtes Mikrofon → Tab „Abhören“ → „Dieses Gerät als Wiedergabequelle verwenden“ aktivieren → CABLE Input wählen → Übernehmen. Dann in VRChat / Discord CABLE Output als Mikrofon wählen.")
                 };
                 var guideNote = new TextBlock
                 {
@@ -5976,7 +5994,7 @@ namespace KeyHUD
                     Foreground = BrushFromHex(_theme.MutedFg, 210),
                     TextWrapping = TextWrapping.Wrap,
                     Margin = new Thickness(0, 4, 0, 0),
-                    Text = T("Tip: Already use Voicemeeter? Key HUD auto-detects Voicemeeter Input too.", "提示：如果你已安装 Voicemeeter，Key HUD 也会自动识别 Voicemeeter Input。")
+                    Text = T("Tip: Already use Voicemeeter? Key HUD auto-detects Voicemeeter Input too.", "提示：如果你已安装 Voicemeeter，Key HUD 也会自动识别 Voicemeeter Input。", "Tipp: Nutzt du schon Voicemeeter? Key HUD erkennt Voicemeeter Input ebenfalls automatisch.")
                 };
                 guidePanel.Children.Add(guideSteps);
                 guidePanel.Children.Add(guideNote);
@@ -5988,12 +6006,12 @@ namespace KeyHUD
                 };
                 var getCableBtn = new Button
                 {
-                    Content = T("Get VB-CABLE (Free)", "免费获取 VB-CABLE"),
+                    Content = T("Get VB-CABLE (Free)", "免费获取 VB-CABLE", "VB-CABLE (Gratis)"),
                     FontFamily = _appFont, FontSize = 8.0, FontWeight = FontWeights.Bold,
                     Padding = new Thickness(8, 3, 8, 3), Margin = new Thickness(0, 0, 6, 0),
                     Background = BrushFromHex("#0E4A5C", 235), Foreground = BrushFromHex("#7DD3FC"),
                     BorderBrush = BrushFromHex("#38BDF8", 200), Cursor = Cursors.Hand,
-                    ToolTip = T("Opens the official VB-Audio Virtual Cable download page (vb-audio.com/Cable)", "打开 VB-Audio 虚拟声卡官方免费下载页 (vb-audio.com/Cable)")
+                    ToolTip = T("Opens the official VB-Audio Virtual Cable download page (vb-audio.com/Cable)", "打开 VB-Audio 虚拟声卡官方免费下载页 (vb-audio.com/Cable)", "Öffnet die offizielle VB-Audio Virtual Cable Downloadseite (vb-audio.com/Cable)")
                 };
                 getCableBtn.Click += (s, e) =>
                 {
@@ -6002,12 +6020,12 @@ namespace KeyHUD
 
                 var winMicBtn = new Button
                 {
-                    Content = T("Windows Mic Settings", "Windows 麦克风设置"),
+                    Content = T("Windows Mic Settings", "Windows 麦克风设置", "Windows Mikro-Einstellungen"),
                     FontFamily = _appFont, FontSize = 8.0,
                     Padding = new Thickness(8, 3, 8, 3), Margin = new Thickness(0, 0, 6, 0),
                     Background = BrushFromHex("#1E293B", 220), Foreground = BrushFromHex("#E2E8F0"),
                     BorderBrush = BrushFromHex("#475569", 170), Cursor = Cursors.Hand,
-                    ToolTip = T("Opens Windows Sound → Recording tab (mmsys.cpl) to route your real mic into CABLE Input", "打开 Windows 声音→录制面板 (mmsys.cpl)，将真实麦克风路由到 CABLE Input")
+                    ToolTip = T("Opens Windows Sound → Recording tab (mmsys.cpl) to route your real mic into CABLE Input", "打开 Windows 声音→录制面板 (mmsys.cpl)，将真实麦克风路由到 CABLE Input", "Öffnet Windows-Sound → Tab „Aufnahme“ (mmsys.cpl), um dein Mikrofon in CABLE Input zu leiten")
                 };
                 winMicBtn.Click += (s, e) =>
                 {
@@ -6017,18 +6035,18 @@ namespace KeyHUD
                 bool userToggledGuide = false;
                 var toggleGuideBtn = new Button
                 {
-                    Content = T("Setup Guide ▾", "配置教程 ▾"),
+                    Content = T("Setup Guide ▾", "配置教程 ▾", "Anleitung ▾"),
                     FontFamily = _appFont, FontSize = 7.8,
                     Padding = new Thickness(7, 3, 7, 3),
                     Background = Brushes.Transparent, Foreground = BrushFromHex(_theme.MutedFg),
                     BorderBrush = BrushFromHex(_theme.FrameBorder, 100), Cursor = Cursors.Hand,
-                    ToolTip = T("Show or hide step-by-step Virtual Mic + Voice Mix instructions", "展开或收起虚拟麦克风与人声混音教程")
+                    ToolTip = T("Show or hide step-by-step Virtual Mic + Voice Mix instructions", "展开或收起虚拟麦克风与人声混音教程", "Schritt-für-Schritt-Anleitung für Virtuelles Mikrofon & Stimmenmix ein-/ausblenden")
                 };
                 toggleGuideBtn.Click += (s, e) =>
                 {
                     userToggledGuide = !userToggledGuide;
                     guidePanel.Visibility = userToggledGuide ? Visibility.Visible : Visibility.Collapsed;
-                    toggleGuideBtn.Content = userToggledGuide ? T("Hide Guide ▴", "收起教程 ▴") : T("Setup Guide ▾", "配置教程 ▾");
+                    toggleGuideBtn.Content = userToggledGuide ? T("Hide Guide ▴", "收起教程 ▴", "Ausblenden ▴") : T("Setup Guide ▾", "配置教程 ▾", "Anleitung ▾");
                 };
 
                 helperBtnRow.Children.Add(getCableBtn);
@@ -6047,7 +6065,7 @@ namespace KeyHUD
                     var devs = StandaloneAudioEngine.ListPlaybackDevices();
 
                     localCombo.Items.Clear();
-                    localCombo.Items.Add(new AudioDeviceInfo { Id = "", Name = T("Default Windows Playback", "系统默认播放设备") });
+                    localCombo.Items.Add(new AudioDeviceInfo { Id = "", Name = T("Default Windows Playback", "系统默认播放设备", "Standard-Wiedergabegerät (Windows)") });
                     foreach (var d in devs) localCombo.Items.Add(d);
                     int locIdx = 0;
                     for (int i = 0; i < localCombo.Items.Count; i++)
@@ -6058,7 +6076,7 @@ namespace KeyHUD
                     localCombo.SelectedIndex = locIdx;
 
                     remoteCombo.Items.Clear();
-                    remoteCombo.Items.Add(new AudioDeviceInfo { Id = "", Name = T("(None — Headphones Only)", "（无 — 仅本地耳机播放）") });
+                    remoteCombo.Items.Add(new AudioDeviceInfo { Id = "", Name = T("(None — Headphones Only)", "（无 — 仅本地耳机播放）", "(Keins — nur Kopfhörer)") });
                     foreach (var d in devs) remoteCombo.Items.Add(d);
                     int remIdx = 0;
                     for (int i = 0; i < remoteCombo.Items.Count; i++)
@@ -6079,17 +6097,17 @@ namespace KeyHUD
                     }
                     else if (micReady)
                     {
-                        statusBanner.Text = T("✓ Dual-stream ready! Clips play to Headphones + Virtual Mic together. Set VRChat / Discord Mic = CABLE Output.", "✓ 双路音频已就绪！音效会同时播放到耳机与虚拟麦克风。请在 VRChat / Discord 将麦克风设为 CABLE Output。");
+                        statusBanner.Text = T("✓ Dual-stream ready! Clips play to Headphones + Virtual Mic together. Set VRChat / Discord Mic = CABLE Output.", "✓ 双路音频已就绪！音效会同时播放到耳机与虚拟麦克风。请在 VRChat / Discord 将麦克风设为 CABLE Output。", "✓ Dual-Stream bereit! Clips laufen gleichzeitig über Kopfhörer + Virt. Mikro. Stelle in VRChat / Discord das Mikrofon auf CABLE Output.");
                         statusBanner.Foreground = BrushFromHex("#86EFAC");
                     }
                     else if (cableInstalled)
                     {
-                        statusBanner.Text = T("Headphones-only mode. A Virtual Cable is installed — pick it above or click 'Auto-Detect Cable' to broadcast.", "当前为仅耳机模式。检测到已安装虚拟声卡 — 请在上方选择或点击「自动检测虚拟声卡」。");
+                        statusBanner.Text = T("Headphones-only mode. A Virtual Cable is installed — pick it above or click 'Auto-Detect Cable' to broadcast.", "当前为仅耳机模式。检测到已安装虚拟声卡 — 请在上方选择或点击「自动检测虚拟声卡」。", "Nur-Kopfhörer-Modus. Ein Virtual Cable ist installiert — wähle es oben aus oder klicke auf „Kabel erkennen“.");
                         statusBanner.Foreground = BrushFromHex("#FDE68A");
                     }
                     else
                     {
-                        statusBanner.Text = T("No Virtual Mic detected yet (Headphones-only mode). Follow these 3 quick steps to broadcast into VRChat / Discord:", "尚未检测到虚拟麦克风（当前仅耳机播放）。按以下 3 步快速配置即可在 VRChat / Discord 中播放音效：");
+                        statusBanner.Text = T("No Virtual Mic detected yet (Headphones-only mode). Follow these 3 quick steps to broadcast into VRChat / Discord:", "尚未检测到虚拟麦克风（当前仅耳机播放）。按以下 3 步快速配置即可在 VRChat / Discord 中播放音效：", "Kein virtuelles Mikrofon erkannt (Nur-Kopfhörer-Modus). Mit diesen 3 Schritten sendest du in VRChat / Discord:");
                         statusBanner.Foreground = BrushFromHex("#FDE68A");
                     }
 
@@ -6104,20 +6122,20 @@ namespace KeyHUD
                         guidePanel.Visibility = userToggledGuide ? Visibility.Visible : Visibility.Collapsed;
                         getCableBtn.Visibility = cableInstalled ? Visibility.Collapsed : Visibility.Visible;
                         toggleGuideBtn.Visibility = Visibility.Visible;
-                        toggleGuideBtn.Content = userToggledGuide ? T("Hide Guide ▴", "收起教程 ▴") : T("Setup Guide ▾", "配置教程 ▾");
+                        toggleGuideBtn.Content = userToggledGuide ? T("Hide Guide ▴", "收起教程 ▴", "Ausblenden ▴") : T("Setup Guide ▾", "配置教程 ▾", "Anleitung ▾");
                     }
 
                     populating = false;
                 };
 
-                root.Children.Add(new TextBlock { Text = T("HEADPHONES / LOCAL MONITOR", "耳机 / 本地监听输出"), FontFamily = _appFont, FontSize = 8.0, FontWeight = FontWeights.Bold, Foreground = BrushFromHex(_theme.SectionFg) });
+                root.Children.Add(new TextBlock { Text = T("HEADPHONES / LOCAL MONITOR", "耳机 / 本地监听输出", "KOPFHÖRER / LOKALER MONITOR"), FontFamily = _appFont, FontSize = 8.0, FontWeight = FontWeights.Bold, Foreground = BrushFromHex(_theme.SectionFg) });
                 root.Children.Add(localCombo);
 
                 var locVolRow = new Grid { Margin = new Thickness(0, 0, 0, 8) };
                 locVolRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 locVolRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 locVolRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(40) });
-                var locVolTitle = new TextBlock { Text = T("Local Vol", "本地音量"), FontFamily = _appFont, FontSize = 8.2, Foreground = BrushFromHex(_theme.MutedFg), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+                var locVolTitle = new TextBlock { Text = T("Local Vol", "本地音量", "Lokal-Vol"), FontFamily = _appFont, FontSize = 8.2, Foreground = BrushFromHex(_theme.MutedFg), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
                 var locVolSlider = new Slider { Minimum = 0, Maximum = 1.0, Value = _localVolume, VerticalAlignment = VerticalAlignment.Center, IsMoveToPointEnabled = true };
                 var locVolLbl = new TextBlock { Text = ((int)Math.Round(_localVolume * 100)) + "%", FontFamily = _appFont, FontSize = 8.2, FontWeight = FontWeights.SemiBold, Foreground = BrushFromHex(_theme.TitleFg), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
                 locVolSlider.ValueChanged += (s, e) => { _localVolume = locVolSlider.Value; locVolLbl.Text = ((int)Math.Round(_localVolume * 100)) + "%"; SaveUiState(); };
@@ -6125,14 +6143,14 @@ namespace KeyHUD
                 locVolRow.Children.Add(locVolTitle); locVolRow.Children.Add(locVolSlider); locVolRow.Children.Add(locVolLbl);
                 root.Children.Add(locVolRow);
 
-                root.Children.Add(new TextBlock { Text = T("VIRTUAL MIC / BROADCAST OUTPUT (VRCHAT / DISCORD)", "虚拟麦克风 / 语音广播输出 (VRChat / Discord)"), FontFamily = _appFont, FontSize = 8.0, FontWeight = FontWeights.Bold, Foreground = BrushFromHex(_theme.SectionFg) });
+                root.Children.Add(new TextBlock { Text = T("VIRTUAL MIC / BROADCAST OUTPUT (VRCHAT / DISCORD)", "虚拟麦克风 / 语音广播输出 (VRChat / Discord)", "VIRTUELLES MIKROFON / BROADCAST (VRCHAT / DISCORD)"), FontFamily = _appFont, FontSize = 8.0, FontWeight = FontWeights.Bold, Foreground = BrushFromHex(_theme.SectionFg) });
                 root.Children.Add(remoteCombo);
 
                 var remVolRow = new Grid { Margin = new Thickness(0, 0, 0, 8) };
                 remVolRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 remVolRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 remVolRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(40) });
-                var remVolTitle = new TextBlock { Text = T("Mic Vol  ", "麦音量  "), FontFamily = _appFont, FontSize = 8.2, Foreground = BrushFromHex(_theme.MutedFg), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+                var remVolTitle = new TextBlock { Text = T("Mic Vol  ", "麦音量  ", "Mikro-Vol"), FontFamily = _appFont, FontSize = 8.2, Foreground = BrushFromHex(_theme.MutedFg), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
                 var remVolSlider = new Slider { Minimum = 0, Maximum = 2.0, Value = Math.Max(0.0, Math.Min(2.0, _remoteVolume)), VerticalAlignment = VerticalAlignment.Center, IsMoveToPointEnabled = true };
                 var remVolLbl = new TextBlock { Text = ((int)Math.Round(_remoteVolume * 100)) + "%", FontFamily = _appFont, FontSize = 8.2, FontWeight = FontWeights.SemiBold, Foreground = BrushFromHex(_theme.TitleFg), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
                 remVolSlider.ValueChanged += (s, e) => { _remoteVolume = remVolSlider.Value; remVolLbl.Text = ((int)Math.Round(_remoteVolume * 100)) + "%"; SaveUiState(); };
@@ -6142,7 +6160,7 @@ namespace KeyHUD
 
                 var sameKeyCb = new CheckBox
                 {
-                    Content = T("Press same key again to stop playing", "再次按下相同快捷键停止播放"),
+                    Content = T("Press same key again to stop playing", "再次按下相同快捷键停止播放", "Gleiche Taste erneut drücken zum Stoppen"),
                     IsChecked = _pressSameKeyToStop,
                     FontFamily = _appFont,
                     FontSize = 8.4,
@@ -6155,7 +6173,7 @@ namespace KeyHUD
 
                 var autoLevelCb = new CheckBox
                 {
-                    Content = T("Auto-level quiet clips on Virtual Mic (beats Discord/VRChat gate)", "自动均衡虚拟麦低音量音效（防止 Discord/VRChat 吞音）"),
+                    Content = T("Auto-level quiet clips on Virtual Mic (beats Discord/VRChat gate)", "自动均衡虚拟麦低音量音效（防止 Discord/VRChat 吞音）", "Leise Clips am Virt. Mikro automatisch anheben (überwindet Gate)"),
                     IsChecked = _autoLevelMic,
                     FontFamily = _appFont,
                     FontSize = 8.4,
@@ -6181,10 +6199,10 @@ namespace KeyHUD
                 var btnRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
                 var refreshBtn = new Button
                 {
-                    Content = T("Auto-Detect Cable", "自动检测虚拟声卡"),
+                    Content = T("Auto-Detect Cable", "自动检测虚拟声卡", "Kabel erkennen"),
                     FontFamily = _appFont, FontSize = 8.3, Padding = new Thickness(8, 3, 8, 3), Margin = new Thickness(0, 0, 6, 0),
                     Background = BrushFromHex("#1E293B", 200), Foreground = BrushFromHex("#E2E8F0"), BorderBrush = BrushFromHex("#475569", 150), Cursor = Cursors.Hand,
-                    ToolTip = T("Rescan Windows audio devices and automatically connect VB-CABLE or Voicemeeter Input", "重新扫描音频设备并自动连接 VB-CABLE 或 Voicemeeter Input")
+                    ToolTip = T("Rescan Windows audio devices and automatically connect VB-CABLE or Voicemeeter Input", "重新扫描音频设备并自动连接 VB-CABLE 或 Voicemeeter Input", "Windows-Audiogeräte neu scannen und VB-CABLE oder Voicemeeter Input automatisch verbinden")
                 };
                 refreshBtn.Click += (s, e) =>
                 {
@@ -6197,18 +6215,18 @@ namespace KeyHUD
                         UpdateAudioStatus();
                         var matched = StandaloneAudioEngine.ListPlaybackDevices().FirstOrDefault(d => string.Equals(d.Id, foundId, StringComparison.OrdinalIgnoreCase));
                         string foundName = matched != null ? matched.Name : "Virtual Cable";
-                        populateDevices(T("✓ Detected & connected: " + foundName + "! Set VRChat / Discord Mic = CABLE Output.", "✓ 已检测并连接：" + foundName + "！请在 VRChat / Discord 将麦克风设为 CABLE Output。"));
+                        populateDevices(T("✓ Detected & connected: " + foundName + "! Set VRChat / Discord Mic = CABLE Output.", "✓ 已检测并连接：" + foundName + "！请在 VRChat / Discord 将麦克风设为 CABLE Output。", "✓ Erkannt & verbunden: " + foundName + "! Stelle in VRChat / Discord das Mikrofon auf CABLE Output."));
                     }
                     else
                     {
                         UpdateAudioStatus();
-                        populateDevices(T("No Virtual Cable found yet — run VBCABLE_Setup_x64.exe as Administrator (a quick PC restart helps if Windows hasn't loaded the driver yet).", "暂未找到虚拟声卡 — 请以管理员身份运行 VBCABLE_Setup_x64.exe 安装驱动（如刚安装完，重启电脑通常可立即生效）。"));
+                        populateDevices(T("No Virtual Cable found yet — run VBCABLE_Setup_x64.exe as Administrator (a quick PC restart helps if Windows hasn't loaded the driver yet).", "暂未找到虚拟声卡 — 请以管理员身份运行 VBCABLE_Setup_x64.exe 安装驱动（如刚安装完，重启电脑通常可立即生效）。", "Noch kein Virtual Cable gefunden — führe VBCABLE_Setup_x64.exe als Administrator aus (ein PC-Neustart hilft, falls Windows den Treiber noch nicht geladen hat)."));
                     }
                 };
 
                 var testBtn = new Button
                 {
-                    Content = T("Test Headphones", "测试耳机"),
+                    Content = T("Test Headphones", "测试耳机", "Kopfhörer testen"),
                     FontFamily = _appFont, FontSize = 8.3, Padding = new Thickness(8, 3, 8, 3), Margin = new Thickness(0, 0, 6, 0),
                     Background = BrushFromHex("#0E3A4D", 220), Foreground = BrushFromHex("#7DD3FC"), BorderBrush = BrushFromHex("#38BDF8", 180), Cursor = Cursors.Hand
                 };
@@ -6221,7 +6239,7 @@ namespace KeyHUD
 
                 var doneBtn = new Button
                 {
-                    Content = T("Done", "完成"),
+                    Content = T("Done", "完成", "Fertig"),
                     FontFamily = _appFont, FontSize = 8.3, FontWeight = FontWeights.Bold, Padding = new Thickness(12, 3, 12, 3),
                     Background = BrushFromHex("#1E293B", 220), Foreground = Brushes.White, BorderBrush = BrushFromHex(_theme.FrameBorder, 180), Cursor = Cursors.Hand
                 };
@@ -6515,7 +6533,7 @@ namespace KeyHUD
             bool reopenForLang = false;
             var dlg = new Window
             {
-                Title = T("ReadMe.MD — Key HUD Standalone Guide", "说明.MD — Key HUD 使用指南（独立运行版）"),
+                Title = T("ReadMe.MD — Key HUD Standalone Guide", "说明.MD — Key HUD 使用指南（独立运行版）", "ReadMe.MD — Key HUD Anleitung (Standalone)"),
                 Width = 435,
                 Height = 400,
                 WindowStyle = WindowStyle.None,
@@ -6547,21 +6565,22 @@ namespace KeyHUD
 
             var hdrText = new TextBlock
             {
-                Text = T("ReadMe.MD  —  How Key HUD Works (Standalone)", "说明.MD  —  Key HUD 使用说明（独立运行版）"),
+                Text = T("ReadMe.MD  —  How Key HUD Works (Standalone)", "说明.MD  —  Key HUD 使用说明（独立运行版）", "ReadMe.MD  —  Key HUD Anleitung (Standalone)"),
                 FontFamily = _appFont,
                 FontSize = 10.5,
                 FontWeight = FontWeights.Bold,
                 Foreground = BrushFromHex(_theme.TitleFg),
+                TextTrimming = TextTrimming.CharacterEllipsis,
                 VerticalAlignment = VerticalAlignment.Center
             };
             var topRightBtns = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            var langBtn = new Button
+            var zhBtn = new Button
             {
                 Content = "中",
                 ToolTip = _chineseMode ? "切换回英文 / Switch back to English" : "切换为中文模式 / Switch to Chinese Mode",
                 Width = 22,
                 Height = 18,
-                Margin = new Thickness(0, 0, 4, 0),
+                Margin = new Thickness(0, 0, 3, 0),
                 Padding = new Thickness(0),
                 FontFamily = new FontFamily("Microsoft YaHei UI, Segoe UI"),
                 FontSize = 9.5,
@@ -6572,15 +6591,39 @@ namespace KeyHUD
                 BorderThickness = new Thickness(1),
                 Cursor = Cursors.Hand
             };
-            langBtn.Click += (s, e) =>
+            zhBtn.Click += (s, e) =>
             {
-                SetChineseMode(!_chineseMode);
+                SetLanguage(_chineseMode ? "en" : "zh");
                 reopenForLang = true;
                 dlg.Close();
             };
-            var closeBtn = MakeHeaderButton("×", T("Close", "关闭"), () => dlg.Close());
+            var deBtn = new Button
+            {
+                Content = "DE",
+                ToolTip = _germanMode ? "Zurück zu Englisch / Switch back to English" : "Auf Deutsch umschalten / Switch to German Mode",
+                Width = 24,
+                Height = 18,
+                Margin = new Thickness(0, 0, 4, 0),
+                Padding = new Thickness(0),
+                FontFamily = new FontFamily("Montserrat, Segoe UI"),
+                FontSize = 8.4,
+                FontWeight = FontWeights.Bold,
+                Background = _germanMode ? BrushFromHex("#78350F", 235) : BrushFromHex("#1E293B", 170),
+                Foreground = _germanMode ? BrushFromHex("#FDE047") : BrushFromHex("#E2E8F0"),
+                BorderBrush = _germanMode ? BrushFromHex("#FACC15", 225) : BrushFromHex(_theme.FrameBorder, 130),
+                BorderThickness = new Thickness(1),
+                Cursor = Cursors.Hand
+            };
+            deBtn.Click += (s, e) =>
+            {
+                SetLanguage(_germanMode ? "en" : "de");
+                reopenForLang = true;
+                dlg.Close();
+            };
+            var closeBtn = MakeHeaderButton("×", T("Close", "关闭", "Schließen"), () => dlg.Close());
             ToolTipService.SetInitialShowDelay(closeBtn, 950);
-            topRightBtns.Children.Add(langBtn);
+            topRightBtns.Children.Add(zhBtn);
+            topRightBtns.Children.Add(deBtn);
             topRightBtns.Children.Add(closeBtn);
             Grid.SetColumn(hdrText, 0);
             Grid.SetColumn(topRightBtns, 1);
@@ -6614,10 +6657,11 @@ namespace KeyHUD
                 });
             };
 
-            addSec(T("WHAT IS A .MD FILE?", "什么是 .MD 文件？"),
+            addSec(T("WHAT IS A .MD FILE?", "什么是 .MD 文件？", "WAS IST EINE .MD-DATEI?"),
                 T("MD just stands for Markdown — developers name their quick-start guide 'ReadMe.MD' so you always know where to look to see how everything works!",
-                  "MD 是 Markdown 的缩写——开发者习惯把快速上手指南命名为 ReadMe.MD，让你随时能在这里查看所有功能与隐藏技巧！（点击右上角「中」可随时在中英文之间切换）"));
-            addSec(T("100% STANDALONE AUDIO ENGINE & VIRTUAL MIC SETUP", "100% 独立音频引擎与虚拟麦克风配置"),
+                  "MD 是 Markdown 的缩写——开发者习惯把快速上手指南命名为 ReadMe.MD，让你随时能在这里查看所有功能与隐藏技巧！（点击右上角「中」可随时在中英文之间切换）",
+                  "MD steht für Markdown — Entwickler nennen ihre Kurzanleitung „ReadMe.MD“, damit du alle Funktionen und versteckten Extras sofort findest! (Oben rechts kannst du mit „DE“ oder „中“ jederzeit die Sprache umschalten.)"));
+            addSec(T("100% STANDALONE AUDIO ENGINE & VIRTUAL MIC SETUP", "100% 独立音频引擎与虚拟麦克风配置", "100% STANDALONE AUDIO-ENGINE & VIRTUELLES MIKROFON"),
                 T("• No Soundux, ffmpeg, or extra runtimes needed! Plays .mp3, .wav, .m4a, .aac, .wma, and .flac directly through Windows' built-in audio engine.\n"
                 + "• Streams simultaneously to your Headphones + Virtual Mic (auto-detects VB-CABLE's 'CABLE Input' & Voicemeeter Input).\n"
                 + "• Click the top-left status dot (or dark-purple ☰ → Audio Settings) to adjust Local vs Mic volume, toggle 'press same key to stop', or use the built-in 3-step Virtual Mic Setup helper (one-click VB-CABLE download, Auto-Detect Cable, and Windows Mic Settings shortcut).\n"
@@ -6625,8 +6669,12 @@ namespace KeyHUD
                   "• 无需 Soundux、ffmpeg 或额外运行库！直接通过 Windows 原生音频引擎解码播放 .mp3、.wav、.m4a、.aac、.wma 与 .flac。\n"
                 + "• 支持同时输出到你的耳机 + 虚拟麦克风（自动识别 VB-CABLE 的 CABLE Input 与 Voicemeeter Input）。\n"
                 + "• 点击左上角状态圆点（或深紫色 ☰ → 音频设置）即可调节本地/麦音量，并使用内置 3 步虚拟麦克风助手（一键打开免费 VB-CABLE 下载页、自动检测声卡、直达 Windows 麦克风设置）。\n"
-                + "• 在 VRChat / Discord 同时保留真人说话 + 播放音效：点击「Windows 麦克风设置」→ 双击你的真实麦克风 →「侦听」→ 勾选「侦听此设备」→ 选择 CABLE Input → 应用，然后在 VRChat / Discord 将麦克风设为 CABLE Output。"));
-            addSec(T("TOP BAR CONTROLS", "顶部栏控制"),
+                + "• 在 VRChat / Discord 同时保留真人说话 + 播放音效：点击「Windows 麦克风设置」→ 双击你的真实麦克风 →「侦听」→ 勾选「侦听此设备」→ 选择 CABLE Input → 应用，然后在 VRChat / Discord 将麦克风设为 CABLE Output。",
+                  "• Kein Soundux, kein ffmpeg und keine Zusatz-Runtimes nötig! Spielt .mp3, .wav, .m4a, .aac, .wma und .flac direkt über die native Windows-Audio-Engine ab.\n"
+                + "• Streamt gleichzeitig auf Kopfhörer + Virtuelles Mikrofon (erkennt VB-CABLE „CABLE Input“ & Voicemeeter Input automatisch) — inklusive Auto-Level für leise Clips & bis zu 200% Mikro-Boost mit Soft-Limiter.\n"
+                + "• Klicke auf den Statuspunkt oben links (oder lila ☰ → Audio-Einstellungen) für Lautstärke, Auto-Level und den 3-Schritte-Assistenten (Gratis VB-CABLE, Kabel erkennen, Windows Mikro-Einstellungen).\n"
+                + "• Eigene Stimme + Soundboard zusammen in VRChat/Discord: Windows Mikro-Einstellungen → Doppelklick auf dein Mikrofon → Tab „Abhören“ → „Dieses Gerät als Wiedergabequelle verwenden“ → CABLE Input → Übernehmen; danach in VRChat/Discord CABLE Output als Mikrofon wählen."));
+            addSec(T("TOP BAR CONTROLS", "顶部栏控制", "STEUERUNG IN DER KOPFLEISTE"),
                 T("• Status Dot (click for Audio Settings): Green = Headphones + Virtual Mic ready; Amber = Headphones-only. Pulses live with audio!\n"
                 + "• 4 Color Squares: Switch HUD theme (Cyber, Japan, Emerald, Amber).\n"
                 + "• Left Slider (14 dots): Snaps sound card font size up or down — or hold Left Ctrl + Mouse Wheel anywhere on the HUD (disengages once Left Ctrl is released and wheel is idle for 1.5s!).\n"
@@ -6636,8 +6684,13 @@ namespace KeyHUD
                 + "• 4 个彩色方块：切换主题（赛博、樱粉、翡翠、琥珀，右侧还藏着隐藏主题哦）。\n"
                 + "• 左侧滑块（14 档刻度）：调节磁贴字体大小 — 也可按住 左Ctrl + 鼠标滚轮 直接缩放（松开左Ctrl且滚轮静置 1.5 秒后自动解除锁定）。\n"
                 + "• 右侧滑块（%）：调节 HUD 窗口透明度。\n"
-                + "• ⚡ 开机自启  |  📌 置顶  |  ⌨ 显示/隐藏迷你键盘  |  ↻ 刷新  |  × 关闭。"));
-            addSec(T("SOUND TILES, EDITING & SAVE BUTTON", "音效磁贴、右键编辑与保存机制"),
+                + "• ⚡ 开机自启  |  📌 置顶  |  ⌨ 显示/隐藏迷你键盘  |  ↻ 刷新  |  × 关闭。",
+                  "• Statuspunkt (klicken für Audio-Einstellungen): Grün = Kopfhörer + Virt. Mikro bereit; Gelb = nur Kopfhörer. Pulsiert live zum Ton!\n"
+                + "• 4 Farbquadrate: HUD-Design wechseln (Cyber, Japan, Emerald, Amber).\n"
+                + "• Linker Regler (14 Punkte): Ändert die Kachel-Textgröße — oder halte Linke Strg + Mausrad irgendwo im HUD (deaktiviert sich nach Loslassen von LStrg & 1,5s ohne Scrollen).\n"
+                + "• Rechter Regler (%): Stellt die HUD-Transparenz ein.\n"
+                + "• ⚡ Autostart  |  📌 Anpinnen  |  ⌨ Mini-Tastatur ein-/ausblenden  |  ↻ Neu laden  |  × Schließen."));
+            addSec(T("SOUND TILES, EDITING & SAVE BUTTON", "音效磁贴、右键编辑与保存机制", "SOUND-KACHELN, BEARBEITEN & SPEICHERN"),
                 T("• Pressing any macro plays 1 sound at a time (no overlap) and lights up its tile for the clip's duration. Press the same key again to stop.\n"
                 + "• Check 'Click' (bottom-right) to hover-highlight tiles (lighter fill + white border) and double-click any tile to play it live.\n"
                 + "• Right-click any tile for Local Ear-Check (private headphones-only preview), Change Keybind (with smart Ctrl/Shift-first suggestions; Alt only used if Ctrl & Shift A–Z/0–9/symbols fill up), Clip Volume (25%–150%), Category (move to another category, create a new category, or pick 'No Category (Top List)' to show it headerless at the very top), Rename Label, Re-roll Icon, Upload / Pick Custom Icon (≤14×14 pixel-exact or auto-fit), or Remove.\n"
@@ -6647,8 +6700,13 @@ namespace KeyHUD
                 + "• 勾选右下角「点击」后，双击任意磁贴即可直接播放。\n"
                 + "• 右键任意磁贴可：本地试听（仅耳机不进麦）、修改快捷键（支持中文输入法直接按键捕获）、单曲音量 (25%–150%)、修改分类（移动/新建/无分类置顶）、重命名标签、随机换图标、上传自定义图标（≤14×14 像素无损或自动缩放）或移除音效。\n"
                 + "• 每次修改、删改、换图标或重命名后，幽灵锁定旁会出现「保存」按钮；若直接关闭也会弹窗询问是否保存。\n"
-                + "• 点击分类标题（如 ▾ MY SOUNDS）可折叠或展开该分类。"));
-            addSec(T("MINI KEYBOARD & RIGHT COLUMN BUTTONS", "迷你键盘与右侧功能按钮"),
+                + "• 点击分类标题（如 ▾ MY SOUNDS）可折叠或展开该分类。",
+                  "• Einzel-Sound-Modus: Spielt jeweils nur 1 Sound ab (kein Überlappen) und hebt die Kachel live hervor. Gleiche Taste erneut drücken zum Stoppen.\n"
+                + "• Aktiviere „Klick“ (unten rechts), um Kacheln per Doppelklick direkt abzuspielen.\n"
+                + "• Rechtsklick auf eine Kachel: Lokal vorhören (nur Kopfhörer), Tastenbelegung ändern, Clip-Lautstärke (25%–150%), Kategorie (verschieben / neu / ohne Kategorie ganz oben), Umbenennen, Zufalls-Icon neu würfeln, eigenes Icon (≤14×14 pixelgenau oder Auto-Fit) oder Entfernen.\n"
+                + "• Bei Änderungen erscheint neben der Ghost-Sperre der Button „Sichern“ — beim Schließen ohne Speichern wirst du zusätzlich gefragt.\n"
+                + "• Klicke auf eine Kategorie-Überschrift (▾ MY SOUNDS usw.), um sie ein- oder auszuklappen."));
+            addSec(T("MINI KEYBOARD & RIGHT COLUMN BUTTONS", "迷你键盘与右侧功能按钮", "MINI-TASTATUR & SEITENLEISTE"),
                 T("• Mini Keypad (bottom-left): Blocky Motorola-style full layout — hovering any sound tile highlights its bound key combo right inside the keys, while pressing physical keys cleanly lights only the outer box border.\n"
                 + "• Bright Purple ⬇: Instantly pulls new audio clips from Downloads (past 72h, ≤15 MB), your assigned folder, and Sounds with conflict-free legible binds (tiny punctuation used only as a last resort).\n"
                 + "• Dark Purple ☰ (below ⬇): Audio Settings, Import from Soundux (quietly does nothing if Soundux isn't installed), Backup/Restore, Center Window, Folders, Startup, Ghost Lock, Exit.\n"
@@ -6656,8 +6714,12 @@ namespace KeyHUD
                   "• 迷你键盘（左下角）：中文模式下显示中文功能键名；悬停任意磁贴即可在键盘上高亮显示其完整组合键，实际按下物理按键时干净点亮外边框。\n"
                 + "• 亮紫色 ⬇：一键从下载目录（最近 72 小时、≤15 MB）、指定目录与 Sounds 目录拉取新音频并自动分配无冲突快捷键。\n"
                 + "• 深紫色 ☰（⬇ 下方）：音频设置、导入 Soundux、备份/恢复、窗口居中、文件夹、开机自启、幽灵锁定、退出。\n"
-                + "• 支持直接拖入音频文件瞬间导入绑定，或将任意图片直接拖到单个磁贴上自动生成 14×14 自定义图标！"));
-            addSec(T("CUSTOM ICONS & TINY BOTTOM-RIGHT CONTROLS", "自定义图标与右下角微调控件"),
+                + "• 支持直接拖入音频文件瞬间导入绑定，或将任意图片直接拖到单个磁贴上自动生成 14×14 自定义图标！",
+                  "• Mini-Tastatur (unten links): Im Deutsch-Modus mit echtem QWERTZ-Layout (Y/Z, Ä/Ö/Ü/ß, Strg, Umschalt, AltGr) — beim Überfahren einer Kachel leuchtet ihre Kombination direkt in den Tasten auf, echte Tastendrücke markieren den Außenrahmen.\n"
+                + "• Helllila ⬇: Importiert neue Clips aus Downloads (letzte 72 Std., ≤15 MB), deinem Ordner und Sounds mit konfliktfreien Tastenbelegungen.\n"
+                + "• Dunkellila ☰ (unter ⬇): Audio-Einstellungen, Soundux-Import, Backup/Wiederherstellen, Zentrieren, Ordner, Autostart, Ghost-Sperre, Beenden.\n"
+                + "• Ziehe Audiodateien einfach per Drag & Drop ins HUD — oder ziehe ein Bild direkt auf eine Kachel für ein 14×14-Icon!"));
+            addSec(T("CUSTOM ICONS & TINY BOTTOM-RIGHT CONTROLS", "自定义图标与右下角微调控件", "EIGENE ICONS & UNTERE STEUERUNG"),
                 T("• Drop any images into your Custom Icons folder (☰ → Open Custom Icons Folder) — shrunk locally to 14×14 and never reused.\n"
                 + "• Tiny blank box (above Ghost Lock): Backs up all sounds, binds, icons & settings to a .zip.\n"
                 + "• 'assign' (above Ghost Lock): Pick an extra folder besides Downloads to pull clips from.\n"
@@ -6665,8 +6727,12 @@ namespace KeyHUD
                   "• 将图片放入自定义图标文件夹（☰ → 打开自定义图标文件夹），自动本地缩放到 14×14 且绝不重复分配。\n"
                 + "• 幽灵锁定上方的小空白方块：一键将所有方案、音效、图标与配置打包备份为 .zip。\n"
                 + "• 「目录」（幽灵锁定上方）：额外指定一个自动扫描导入音频的文件夹。\n"
-                + "• 「幽灵锁定」：开启鼠标穿透，游戏内完全不挡操作（按 Ctrl+Alt+L 或托盘菜单随时解锁）。"));
-            addSec(T("GLOBAL SHORTCUTS", "全局快捷键"),
+                + "• 「幽灵锁定」：开启鼠标穿透，游戏内完全不挡操作（按 Ctrl+Alt+L 或托盘菜单随时解锁）。",
+                  "• Lege Bilder in deinen Ordner für eigene Icons (☰ → Ordner für eigene Icons öffnen) — sie werden lokal auf 14×14 skaliert und nie doppelt vergeben.\n"
+                + "• Kleines Kästchen (über Ghost-Sperre): Sichert alle Profile, Sounds, Icons & Einstellungen in einer .zip-Datei.\n"
+                + "• „ordner“ (über Ghost-Sperre): Wähle neben Downloads einen zusätzlichen Ordner für neue Clips.\n"
+                + "• „Ghost-Sperre“: Macht das HUD für Spiele komplett durchklickbar (Strg+Alt+L oder Tray-Menü zum Entsperren)."));
+            addSec(T("GLOBAL SHORTCUTS", "全局快捷键", "GLOBALE TASTENKÜRZEL"),
                 T("• Ctrl + Alt + H : Show / Hide HUD anytime\n"
                 + "• Ctrl + Alt + L : Toggle Ghost / Game Lock\n"
                 + "• Shift + Backspace : Stop playing sound immediately\n"
@@ -6674,11 +6740,16 @@ namespace KeyHUD
                   "• Ctrl + Alt + H ：随时显示 / 隐藏 HUD\n"
                 + "• Ctrl + Alt + L ：切换幽灵穿透锁定（游戏模式）\n"
                 + "• Shift + Backspace ：立即停止当前播放\n"
-                + "• 左Ctrl + 鼠标滚轮 ：实时缩放磁贴字体（松开左Ctrl且滚轮静置 1.5 秒后退出锁定）"));
+                + "• 左Ctrl + 鼠标滚轮 ：实时缩放磁贴字体（松开左Ctrl且滚轮静置 1.5 秒后退出锁定）",
+                  "• Strg + Alt + H : HUD jederzeit ein- / ausblenden\n"
+                + "• Strg + Alt + L : Ghost-/Spiel-Sperre umschalten\n"
+                + "• Umschalt + Rücktaste : Laufenden Sound sofort stoppen\n"
+                + "• Linke Strg + Mausrad : Kachel-Textgröße ändern (endet nach Loslassen von LStrg & 1,5s Pause)"));
 
-            addSec(T("MACRO PROFILES (1 • 2 • 3 • 4)", "多方案快捷键配置 (1 • 2 • 3 • 4)"),
+            addSec(T("MACRO PROFILES (1 • 2 • 3 • 4)", "多方案快捷键配置 (1 • 2 • 3 • 4)", "MAKRO-PROFILE (1 • 2 • 3 • 4)"),
                 T("Switch between 4 completely separate soundboard & macro setups without wiping your main board! Profile 1 is your main board; Profiles 2–4 each keep their own sounds, categories, macros, custom names & icons — while preserving your audio routing, theme & HUD layout across all 4. Click a number to switch anytime, or right-click any number to copy your current profile into that slot (great for experimenting!) or clear that slot.",
-                  "随时在 4 套完全独立的音效板/快捷键方案间自由切换，无需清空主方案！方案 1 为默认主方案，方案 2–4 各自独立保存音效、分类、快捷键、自定义名称和图标——同时自动保留你的音频路由、主题与窗口布局。左键点击数字立即切换；右键任意数字可将当前方案复制到该槽位（方便实验调整）或清空该槽位。"));
+                  "随时在 4 套完全独立的音效板/快捷键方案间自由切换，无需清空主方案！方案 1 为默认主方案，方案 2–4 各自独立保存音效、分类、快捷键、自定义名称和图标——同时自动保留你的音频路由、主题与窗口布局。左键点击数字立即切换；右键任意数字可将当前方案复制到该槽位（方便实验调整）或清空该槽位。",
+                  "Wechsle zwischen 4 völlig getrennten Soundboard- & Makro-Setups, ohne dein Hauptboard zu löschen! Profil 1 ist dein Hauptboard; Profile 2–4 speichern eigene Sounds, Kategorien, Makros, Namen & Icons — während Audio-Routing, Design & HUD-Layout gemeinsam erhalten bleiben. Linksklick zum Wechseln, Rechtsklick zum Kopieren in einen Slot oder Leeren."));
 
             var profileRow = new StackPanel
             {
@@ -6719,10 +6790,13 @@ namespace KeyHUD
                         : (isHov ? BrushFromHex(_theme.TitleFg) : BrushFromHex(_theme.MutedFg, 215));
                     profileBoxes[idx].ToolTip = T("Profile " + slot + " — " + cnt + (cnt == 1 ? " sound" : " sounds")
                         + (isAct ? " (Active — right-click to clear)" : " (Click to switch  •  Right-click to copy current here or clear)"),
-                        "方案 " + slot + " — " + cnt + " 个音效" + (isAct ? "（当前激活 — 右键可清空）" : "（左键切换 • 右键可复制当前方案到此或清空）"));
+                        "方案 " + slot + " — " + cnt + " 个音效" + (isAct ? "（当前激活 — 右键可清空）" : "（左键切换 • 右键可复制当前方案到此或清空）"),
+                        "Profil " + slot + " — " + cnt + (cnt == 1 ? " Sound" : " Sounds")
+                        + (isAct ? " (Aktiv — Rechtsklick zum Leeren)" : " (Klick zum Wechseln  •  Rechtsklick zum Kopieren oder Leeren)"));
                 }
                 profileStatusTxt.Text = T("Active: Profile " + _activeProfile + "  (" + _items.Count + (_items.Count == 1 ? " clip)" : " clips)"),
-                    "当前：方案 " + _activeProfile + "  （" + _items.Count + " 个音效）");
+                    "当前：方案 " + _activeProfile + "  （" + _items.Count + " 个音效）",
+                    "Aktiv: Profil " + _activeProfile + "  (" + _items.Count + (_items.Count == 1 ? " Clip)" : " Clips)"));
             };
 
             for (int i = 0; i < SoundboardLibrary.ProfileCount; i++)
@@ -6767,23 +6841,23 @@ namespace KeyHUD
                     var pcm = new ContextMenu { PlacementTarget = box, Placement = PlacementMode.Top };
                     if (slotNum != _activeProfile)
                     {
-                        var miSwitch = new MenuItem { Header = T("Switch to Profile " + slotNum, "切换到方案 " + slotNum) };
+                        var miSwitch = new MenuItem { Header = T("Switch to Profile " + slotNum, "切换到方案 " + slotNum, "Zu Profil " + slotNum + " wechseln") };
                         miSwitch.Click += (ms, me) => { SwitchProfile(slotNum, dlg); refreshProfileSlots(); };
                         pcm.Items.Add(miSwitch);
 
-                        var miClone = new MenuItem { Header = T("Copy Profile " + _activeProfile + " → Profile " + slotNum, "复制方案 " + _activeProfile + " → 方案 " + slotNum) };
+                        var miClone = new MenuItem { Header = T("Copy Profile " + _activeProfile + " → Profile " + slotNum, "复制方案 " + _activeProfile + " → 方案 " + slotNum, "Profil " + _activeProfile + " → Profil " + slotNum + " kopieren") };
                         miClone.Click += (ms, me) =>
                         {
                             if (_hasUnsavedEdits) CommitPendingEdits(false);
                             else if (_board != null) { SoundboardLibrary.Save(_board); SaveAssignedPackIcons(); SaveCustomLabels(); }
                             SoundboardLibrary.CloneProfile(_activeProfile, slotNum);
                             refreshProfileSlots();
-                            ShowHeaderStatus(T("Copied → P" + slotNum, "已复制 → 方案" + slotNum), "#4ADE80", 2200);
+                            ShowHeaderStatus(T("Copied → P" + slotNum, "已复制 → 方案" + slotNum, "Kopiert → P" + slotNum), "#4ADE80", 2200);
                         };
                         pcm.Items.Add(miClone);
                         pcm.Items.Add(new Separator());
                     }
-                    var miClear = new MenuItem { Header = T("Clear Profile " + slotNum + "...", "清空方案 " + slotNum + "...") };
+                    var miClear = new MenuItem { Header = T("Clear Profile " + slotNum + "...", "清空方案 " + slotNum + "...", "Profil " + slotNum + " leeren...") };
                     miClear.Click += (ms, me) =>
                     {
                         dlg.Topmost = false;
@@ -6791,8 +6865,9 @@ namespace KeyHUD
                         {
                             var ans = MessageBox.Show(dlg,
                                 T("Clear all sound bindings, labels & icon overrides in Profile " + slotNum + "?\n\nYour other profiles and actual audio files on disk will NOT be touched.",
-                                  "确定清空方案 " + slotNum + " 中的所有快捷键、标签与图标设置吗？\n\n其他方案以及硬盘上的音频文件不会被删除。"),
-                                T("Clear Profile " + slotNum, "清空方案 " + slotNum), MessageBoxButton.YesNo, MessageBoxImage.Warning);
+                                  "确定清空方案 " + slotNum + " 中的所有快捷键、标签与图标设置吗？\n\n其他方案以及硬盘上的音频文件不会被删除。",
+                                  "Alle Tastenbelegungen, Namen & Icons in Profil " + slotNum + " löschen?\n\nAndere Profile und deine echten Audiodateien auf der Festplatte bleiben unberührt."),
+                                T("Clear Profile " + slotNum, "清空方案 " + slotNum, "Profil " + slotNum + " leeren"), MessageBoxButton.YesNo, MessageBoxImage.Warning);
                             if (ans == MessageBoxResult.Yes)
                             {
                                 SoundboardLibrary.ClearProfile(slotNum);
@@ -6811,7 +6886,7 @@ namespace KeyHUD
                                     ApplyTheme();
                                 }
                                 refreshProfileSlots();
-                                ShowHeaderStatus(T("Cleared P" + slotNum, "已清空 方案" + slotNum), "#FBBF24", 2200);
+                                ShowHeaderStatus(T("Cleared P" + slotNum, "已清空 方案" + slotNum, "Geleert P" + slotNum), "#FBBF24", 2200);
                             }
                         }
                         finally { dlg.Topmost = true; }
@@ -6825,9 +6900,10 @@ namespace KeyHUD
             refreshProfileSlots();
             body.Children.Add(profileRow);
 
-            addSec(T("SUPPORT KEY HUD", "支持 Key HUD"),
+            addSec(T("SUPPORT KEY HUD", "支持 Key HUD", "KEY HUD UNTERSTÜTZEN"),
                 T("Key HUD is 100% free & open-source. If it's made your sessions more fun, you can toss a tip on Ko-fi!",
-                  "Key HUD 100% 免费开源。如果它让你的 VRChat / Discord 聊天更有趣，欢迎在 Ko-fi 请我喝杯饮料！"));
+                  "Key HUD 100% 免费开源。如果它让你的 VRChat / Discord 聊天更有趣，欢迎在 Ko-fi 请我喝杯饮料！",
+                  "Key HUD ist 100% kostenlos & Open Source. Wenn es deine Sessions witziger gemacht hat, kannst du auf Ko-fi ein Trinkgeld dalassen!"));
             var supportRow = new StackPanel
             {
                 Orientation = Orientation.Horizontal,
@@ -6836,7 +6912,7 @@ namespace KeyHUD
             };
             var kofiBtn = new Button
             {
-                Content = T("♥ Support on Ko-fi", "♥ 在 Ko-fi 支持作者"),
+                Content = T("♥ Support on Ko-fi", "♥ 在 Ko-fi 支持作者", "♥ Auf Ko-fi unterstützen"),
                 FontFamily = _appFont,
                 FontSize = 7.9,
                 FontWeight = FontWeights.SemiBold,
@@ -6852,9 +6928,10 @@ namespace KeyHUD
             body.Children.Add(supportRow);
 
             // Playful secret multi-app importer section dutifully documented right at the bottom!
-            addSec(T("PSST... SECRET IMPORTER", "悄悄话... 隐藏多软件导入器"),
+            addSec(T("PSST... SECRET IMPORTER", "悄悄话... 隐藏多软件导入器", "PSST... GEHEIMER IMPORTER"),
                 T("Already have a soundboard somewhere else? Click the tiny hidden box right below to quietly pull in sound lists & macros from Soundux, Soundpad (.spl), or EXP Soundboard (.json) — or browse for a config file directly. (If an app isn't installed on this PC, pressing its auto-detect option simply does nothing!)",
-                  "之前用过其他音效板？点击下方半透明小方块即可一键迁移 Soundux、Soundpad (.spl) 或 EXP Soundboard (.json) 的音效与快捷键，或手动选择配置文件。（未安装的软件点击自动检测会静默跳过）"));
+                  "之前用过其他音效板？点击下方半透明小方块即可一键迁移 Soundux、Soundpad (.spl) 或 EXP Soundboard (.json) 的音效与快捷键，或手动选择配置文件。（未安装的软件点击自动检测会静默跳过）",
+                  "Schon ein anderes Soundboard eingerichtet? Klicke auf das kleine versteckte Kästchen unten, um Sounds & Makros aus Soundux, Soundpad (.spl) oder EXP Soundboard (.json) zu importieren — oder wähle eine Datei direkt aus. (Nicht installierte Apps werden still übersprungen.)"));
 
             var secretRow = new StackPanel
             {
@@ -6872,7 +6949,7 @@ namespace KeyHUD
                 BorderBrush = BrushFromHex(_theme.FrameBorder, 95),
                 Opacity = 0.34,
                 Cursor = Cursors.Hand,
-                ToolTip = T("Secret Multi-App Soundboard Importer (Soundux / Soundpad / EXP / Browse)", "隐藏音效板导入器（Soundux / Soundpad / EXP / 手动选择）")
+                ToolTip = T("Secret Multi-App Soundboard Importer (Soundux / Soundpad / EXP / Browse)", "隐藏音效板导入器（Soundux / Soundpad / EXP / 手动选择）", "Geheimer Multi-App Soundboard-Importer (Soundux / Soundpad / EXP / Durchsuchen)")
             };
             secretBtn.MouseEnter += (s, e) => { secretBtn.Opacity = 0.92; secretBtn.BorderBrush = BrushFromHex(_theme.FrameBorder, 220); };
             secretBtn.MouseLeave += (s, e) => { secretBtn.Opacity = 0.34; secretBtn.BorderBrush = BrushFromHex(_theme.FrameBorder, 95); };
@@ -6886,18 +6963,18 @@ namespace KeyHUD
                     mi.Click += (ms, me) => act();
                     cm.Items.Add(mi);
                 };
-                addImp(T("Import from Soundux (Auto-Detect)", "从 Soundux 导入（自动检测）"), () => RunExternalImport(() => SoundboardLibrary.ImportFromSounduxAuto(_board), true));
-                addImp(T("Import from Soundpad (.spl Auto-Detect)", "从 Soundpad 导入（.spl 自动检测）"), () => RunExternalImport(() => SoundboardLibrary.ImportFromSoundpadAuto(_board), true));
-                addImp(T("Import from EXP Soundboard (.json Auto-Detect)", "从 EXP Soundboard 导入（.json 自动检测）"), () => RunExternalImport(() => SoundboardLibrary.ImportFromExpSoundboardAuto(_board), true));
+                addImp(T("Import from Soundux (Auto-Detect)", "从 Soundux 导入（自动检测）", "Aus Soundux importieren (Auto-Erkennung)"), () => RunExternalImport(() => SoundboardLibrary.ImportFromSounduxAuto(_board), true));
+                addImp(T("Import from Soundpad (.spl Auto-Detect)", "从 Soundpad 导入（.spl 自动检测）", "Aus Soundpad importieren (.spl Auto-Erkennung)"), () => RunExternalImport(() => SoundboardLibrary.ImportFromSoundpadAuto(_board), true));
+                addImp(T("Import from EXP Soundboard (.json Auto-Detect)", "从 EXP Soundboard 导入（.json 自动检测）", "Aus EXP Soundboard importieren (.json Auto-Erkennung)"), () => RunExternalImport(() => SoundboardLibrary.ImportFromExpSoundboardAuto(_board), true));
                 cm.Items.Add(new Separator());
-                addImp(T("Browse for Soundboard File (.json / .spl)...", "手动浏览配置文件 (.json / .spl)..."), () =>
+                addImp(T("Browse for Soundboard File (.json / .spl)...", "手动浏览配置文件 (.json / .spl)...", "Soundboard-Datei durchsuchen (.json / .spl)..."), () =>
                 {
                     dlg.Topmost = false;
                     try
                     {
                         using (var ofd = new Forms.OpenFileDialog())
                         {
-                            ofd.Title = T("Select Soundux (.json), Soundpad (.spl), or EXP Soundboard (.json) file", "选择 Soundux (.json)、Soundpad (.spl) 或 EXP Soundboard (.json) 文件");
+                            ofd.Title = T("Select Soundux (.json), Soundpad (.spl), or EXP Soundboard (.json) file", "选择 Soundux (.json)、Soundpad (.spl) 或 EXP Soundboard (.json) 文件", "Soundux (.json), Soundpad (.spl) oder EXP Soundboard (.json) Datei wählen");
                             ofd.Filter = "Soundboard Files (*.json;*.spl;*.xml)|*.json;*.spl;*.xml|All Files (*.*)|*.*";
                             if (ofd.ShowDialog() == Forms.DialogResult.OK && File.Exists(ofd.FileName))
                             {
@@ -6914,9 +6991,10 @@ namespace KeyHUD
             body.Children.Add(secretRow);
 
             // Secret Legacy / Oldschool Motorola Talkabout T900 Pager Keyboard checkbox right inside ReadMe.MD!
-            addSec(T("SECRET LEGACY KEYBOARD", "经典怀旧传呼机键盘"),
+            addSec(T("SECRET LEGACY KEYBOARD", "经典怀旧传呼机键盘", "GEHEIME RETRO-TASTATUR"),
                 T("Prefer a nostalgic late-90s pocket communicator vibe? Check the subtle box below to swap the mini keyboard into classic Motorola Talkabout T900 two-way pager mode (olive monochrome LCD top bar & chunky rounded pager keys).",
-                  "喜欢 90 年代末复古电子手感？勾选下方开关即可把迷你键盘切换为经典摩托罗拉 T900 双向传呼机风格（橄榄绿单色液晶条 + 圆润复古按键）。"));
+                  "喜欢 90 年代末复古电子手感？勾选下方开关即可把迷你键盘切换为经典摩托罗拉 T900 双向传呼机风格（橄榄绿单色液晶条 + 圆润复古按键）。",
+                  "Lust auf späten 90er-Pager-Vibe? Aktiviere die Box unten, um die Mini-Tastatur in den klassischen Motorola Talkabout T900 2-Wege-Pager-Modus umzuschalten (olivgrüne LCD-Leiste & abgerundete Pager-Tasten)."));
 
             var legacyRow = new StackPanel
             {
@@ -6951,7 +7029,7 @@ namespace KeyHUD
             };
             var legLabel = new TextBlock
             {
-                Text = T("Oldschool / Legacy Keyboard (Moto T900 Pager)", "复古传呼机键盘（Moto T900 风格）"),
+                Text = T("Oldschool / Legacy Keyboard (Moto T900 Pager)", "复古传呼机键盘（Moto T900 风格）", "Retro-/Oldschool-Tastatur (Moto T900 Pager)"),
                 FontFamily = _appFont,
                 FontSize = 8.0,
                 Foreground = BrushFromHex(_theme.MutedFg, 195),
@@ -6972,9 +7050,10 @@ namespace KeyHUD
             body.Children.Add(legacyRow);
 
             // Toggleable colored bind dots on the mini keyboard (off by default — hover highlights combo keys instead!)
-            addSec(T("MINI KEYBOARD DOTS", "迷你键盘快捷键圆点"),
+            addSec(T("MINI KEYBOARD DOTS", "迷你键盘快捷键圆点", "MINI-TASTATUR-PUNKTE"),
                 T("Hovering any sound tile highlights its exact key combo right on the mini keyboard. Prefer seeing the tiny colored dots on all bound keys too? Check below to turn them back on (saved between sessions).",
-                  "悬停音效磁贴时迷你键盘会自动高亮对应组合键。如果想在已绑定按键上同时显示小彩点，勾选下方开关即可（跨会话保存）。"));
+                  "悬停音效磁贴时迷你键盘会自动高亮对应组合键。如果想在已绑定按键上同时显示小彩点，勾选下方开关即可（跨会话保存）。",
+                  "Beim Überfahren einer Kachel leuchtet ihre Tastenkombi auf der Mini-Tastatur auf. Möchtest du zusätzlich die farbigen Punkte auf allen belegten Tasten sehen? Unten aktivieren (wird gespeichert)."));
 
             var kbDotsRow = new StackPanel
             {
@@ -7009,7 +7088,7 @@ namespace KeyHUD
             };
             var dotsLabel = new TextBlock
             {
-                Text = T("Show colored keybind dots on mini keyboard", "在迷你键盘上显示已绑定快捷键彩点"),
+                Text = T("Show colored keybind dots on mini keyboard", "在迷你键盘上显示已绑定快捷键彩点", "Farbige Belegungspunkte auf der Mini-Tastatur zeigen"),
                 FontFamily = _appFont,
                 FontSize = 8.0,
                 Foreground = BrushFromHex(_theme.MutedFg, 195),
@@ -7028,9 +7107,10 @@ namespace KeyHUD
             body.Children.Add(kbDotsRow);
 
             // Option to hide Ghost Lock button when unlocked (re-appears with macro when Ghost Lock is active!)
-            addSec(T("HIDE GHOST LOCK BUTTON", "隐藏幽灵锁定按钮"),
+            addSec(T("HIDE GHOST LOCK BUTTON", "隐藏幽灵锁定按钮", "GHOST-SPERRE-BUTTON AUSBLENDEN"),
                 T("Want an even cleaner bottom-right corner? Check below to hide the Ghost Lock button while unlocked. You can still activate Ghost Lock anytime with Ctrl + Alt + L (or the ☰ / Tray menu) — the button will reappear showing (Ctrl+Alt+L) while locked, then hide again once unlocked.",
-                  "想要更极简的右下角？勾选后在未锁定时自动隐藏「幽灵锁定」按钮；随时按 Ctrl + Alt + L（或 ☰ / 托盘菜单）开启锁定时按钮会自动出现并提示解锁热键，解锁后再次隐藏。"));
+                  "想要更极简的右下角？勾选后在未锁定时自动隐藏「幽灵锁定」按钮；随时按 Ctrl + Alt + L（或 ☰ / 托盘菜单）开启锁定时按钮会自动出现并提示解锁热键，解锁后再次隐藏。",
+                  "Noch aufgeräumtere Ecke unten rechts? Aktiviere dies, um den Ghost-Sperre-Button im entsperrten Zustand auszublenden. Mit Strg + Alt + L (oder ☰ / Tray-Menü) sperrst du jederzeit — der Button erscheint gesperrt wieder und verschwindet danach erneut."));
 
             var hideGhostRow = new StackPanel
             {
@@ -7065,7 +7145,7 @@ namespace KeyHUD
             };
             var hgLabel = new TextBlock
             {
-                Text = T("Hide Ghost Lock button when unlocked", "未锁定时自动隐藏幽灵锁定按钮"),
+                Text = T("Hide Ghost Lock button when unlocked", "未锁定时自动隐藏幽灵锁定按钮", "Ghost-Sperre-Button im entsperrten Zustand ausblenden"),
                 FontFamily = _appFont,
                 FontSize = 8.0,
                 Foreground = BrushFromHex(_theme.MutedFg, 195),
@@ -7084,9 +7164,10 @@ namespace KeyHUD
             body.Children.Add(hideGhostRow);
 
             // Option for ultra-compact hover-flip chips (clean [key + icon] at rest, flips cleanly to sound name on hover or playback!)
-            addSec(T("COMPACT FLIP CHIPS", "极简翻转微磁贴"),
+            addSec(T("COMPACT FLIP CHIPS", "极简翻转微磁贴", "KOMPAKTE FLIP-CHIPS"),
                 T("Want much smaller, cleaner sound tiles? Check below to shrink every tile into a slim micro-chip showing just its key badge & icon at rest — hovering a chip (or playing it) ghosts the badge/icon back and flips the sound name cleanly to the front! Saves between sessions.",
-                  "想要超紧凑的磁贴？勾选后所有磁贴缩小为精致微标签，平时仅显示快捷键与图标，悬停或播放时清晰翻转显示音效名称（跨会话保存）。"));
+                  "想要超紧凑的磁贴？勾选后所有磁贴缩小为精致微标签，平时仅显示快捷键与图标，悬停或播放时清晰翻转显示音效名称（跨会话保存）。",
+                  "Noch kleinere, schlankere Kacheln? Verkleinert jede Kachel zu einem kompakten Chip mit Taste & Icon — beim Überfahren oder Abspielen erscheint der Soundname sauber im Vordergrund! Wird gespeichert."));
 
             var compactRow = new StackPanel
             {
@@ -7121,7 +7202,7 @@ namespace KeyHUD
             };
             var clLabel = new TextBlock
             {
-                Text = T("Compact Flip Chips (hover/play reveals name)", "极简翻转微磁贴（悬停/播放显示名称）"),
+                Text = T("Compact Flip Chips (hover/play reveals name)", "极简翻转微磁贴（悬停/播放显示名称）", "Kompakte Flip-Chips (Name bei Hover/Wiedergabe)"),
                 FontFamily = _appFont,
                 FontSize = 8.0,
                 Foreground = BrushFromHex(_theme.MutedFg, 195),
@@ -7156,9 +7237,10 @@ namespace KeyHUD
             };
             body.Children.Add(compactRow);
 
-            addSec(T("PHYSICAL KEYCAPS MODE", "实体 3D 机械键帽模式"),
+            addSec(T("PHYSICAL KEYCAPS MODE", "实体 3D 机械键帽模式", "3D-TASTENKAPPEN-MODUS"),
                 T("Turn every sound tile into a chunky 3D square mechanical keycap — tiny ALL-CAPS macro printed on the sloped top bezel, centered icon + crisp ALL-CAPS label inside the concave key dish, with physical press-down & RGB glow when playing! Saves between sessions.",
-                  "将所有音效磁贴变为立体 3D 方形机械键帽——顶部斜坡印制清晰快捷键，凹面居中显示图标与全大写标签，播放时模拟真实下压与 RGB 发光进度条（跨会话保存）！"));
+                  "将所有音效磁贴变为立体 3D 方形机械键帽——顶部斜坡印制清晰快捷键，凹面居中显示图标与全大写标签，播放时模拟真实下压与 RGB 发光进度条（跨会话保存）！",
+                  "Verwandelt jede Kachel in eine quadratische 3D-Mechanik-Tastenkappe — Makro in Großbuchstaben auf der oberen Fase, zentriertes Icon & Beschriftung in der Mulde, samt Druck-Effekt & RGB-Leuchten beim Abspielen! Wird gespeichert."));
 
             var keycapRow = new StackPanel
             {
@@ -7182,7 +7264,7 @@ namespace KeyHUD
             };
             var pkLabel = new TextBlock
             {
-                Text = T("Physical Keycaps (3D square keys, ALL CAPS)", "实体 3D 方形机械键帽（全大写）"),
+                Text = T("Physical Keycaps (3D square keys, ALL CAPS)", "实体 3D 方形机械键帽（全大写）", "3D-Tastenkappen (quadratisch, GROSSBUCHSTABEN)"),
                 FontFamily = _appFont,
                 FontSize = 8.0,
                 Foreground = BrushFromHex(_theme.MutedFg, 195),
@@ -7204,9 +7286,10 @@ namespace KeyHUD
             body.Children.Add(keycapRow);
 
             // Secret Factory Reset section dutifully documented right at the bottom of ReadMe.MD!
-            addSec(T("SECRET FACTORY RESET", "恢复出厂设置"),
+            addSec(T("SECRET FACTORY RESET", "恢复出厂设置", "GEHEIMER WERKSZUSTAND"),
                 T("Need a completely fresh start? Click the tiny hidden square below to open a confirmation menu that resets the entire app (clears bindings, custom labels, icon overrides, and HUD layout/theme settings back to defaults — your actual audio files on disk stay completely safe!).",
-                  "想完全重新开始？点击下方隐藏红色小方块将弹出确认菜单并重置所有方案、标签、图标与界面设置（硬盘上的音频文件绝对安全，不会被删除）。"));
+                  "想完全重新开始？点击下方隐藏红色小方块将弹出确认菜单并重置所有方案、标签、图标与界面设置（硬盘上的音频文件绝对安全，不会被删除）。",
+                  "Kompletter Neustart gefällig? Klicke auf das kleine rote Kästchen unten, um alles zurückzusetzen (löscht Belegungen, eigene Namen, Icons & HUD-Einstellungen — deine echten Audiodateien auf der Festplatte bleiben sicher!)."));
 
             var resetRow = new StackPanel
             {
@@ -7224,7 +7307,7 @@ namespace KeyHUD
                 BorderBrush = BrushFromHex("#F43F5E", 105),
                 Opacity = 0.34,
                 Cursor = Cursors.Hand,
-                ToolTip = T("Secret Factory Reset (opens confirmation menu)", "恢复出厂设置（弹出确认菜单）")
+                ToolTip = T("Secret Factory Reset (opens confirmation menu)", "恢复出厂设置（弹出确认菜单）", "Werkszustand wiederherstellen (öffnet Bestätigung)")
             };
             resetBtn.MouseEnter += (s, e) => { resetBtn.Opacity = 0.92; resetBtn.BorderBrush = BrushFromHex("#F43F5E", 230); };
             resetBtn.MouseLeave += (s, e) => { resetBtn.Opacity = 0.34; resetBtn.BorderBrush = BrushFromHex("#F43F5E", 105); };
@@ -7254,7 +7337,7 @@ namespace KeyHUD
         {
             var confirmDlg = new Window
             {
-                Title = "Confirm Factory Reset",
+                Title = T("Confirm Factory Reset", "确认恢复出厂设置", "Werkszustand bestätigen"),
                 Width = 345,
                 Height = 186,
                 WindowStyle = WindowStyle.None,
@@ -7278,7 +7361,7 @@ namespace KeyHUD
             var sp = new StackPanel();
             sp.Children.Add(new TextBlock
             {
-                Text = T("Reset Key HUD to Factory Defaults?", "确定将 Key HUD 恢复出厂设置吗？"),
+                Text = T("Reset Key HUD to Factory Defaults?", "确定将 Key HUD 恢复出厂设置吗？", "Key HUD auf Werkseinstellungen zurücksetzen?"),
                 FontFamily = _appFont,
                 FontSize = 10.5,
                 FontWeight = FontWeights.Bold,
@@ -7288,7 +7371,8 @@ namespace KeyHUD
             sp.Children.Add(new TextBlock
             {
                 Text = T("This will clear:\n• All sound bindings & tabs in Key HUD\n• Custom tile names & icon assignments\n• Theme, transparency, position & HUD settings\n\nYour audio files on disk will NOT be deleted.",
-                         "此操作将清除：\n• 所有方案中的音效快捷键与分类\n• 自定义磁贴标签与图标分配\n• 主题、透明度、位置及所有 HUD 设置\n\n硬盘上的实际音频文件不会被删除。"),
+                         "此操作将清除：\n• 所有方案中的音效快捷键与分类\n• 自定义磁贴标签与图标分配\n• 主题、透明度、位置及所有 HUD 设置\n\n硬盘上的实际音频文件不会被删除。",
+                         "Folgendes wird gelöscht:\n• Alle Sound-Belegungen & Kategorien in Key HUD\n• Eigene Kachelnamen & Icon-Zuweisungen\n• Design, Transparenz, Position & HUD-Einstellungen\n\nDeine Audiodateien auf der Festplatte werden NICHT gelöscht."),
                 FontFamily = _appFont,
                 FontSize = 8.4,
                 Foreground = BrushFromHex(_theme.IdleNameFg, 235),
@@ -7300,7 +7384,7 @@ namespace KeyHUD
             var btnRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
             var cancelBtn = new Button
             {
-                Content = T("Cancel", "取消"),
+                Content = T("Cancel", "取消", "Abbrechen"),
                 IsCancel = true,
                 IsDefault = true,
                 FontFamily = _appFont,
@@ -7314,7 +7398,7 @@ namespace KeyHUD
             };
             var resetNowBtn = new Button
             {
-                Content = T("Reset Everything", "全部重置"),
+                Content = T("Reset Everything", "全部重置", "Alles zurücksetzen"),
                 FontFamily = _appFont,
                 FontSize = 8.6,
                 FontWeight = FontWeights.Bold,
@@ -7401,7 +7485,7 @@ namespace KeyHUD
                 _hideGhostButton = false;
                 _compactLayeredTiles = false;
                 _physicalKeycaps = false;
-                _chineseMode = false;
+                _language = "en";
                 _appFont = new FontFamily("Montserrat, Microsoft YaHei UI, Segoe UI");
                 _kbFont = new FontFamily("Bahnschrift, Microsoft YaHei UI, Segoe UI");
                 BuildSquareMiniKeyboard();
@@ -7436,8 +7520,8 @@ namespace KeyHUD
             _assignText.Foreground = BrushFromHex(_theme.MutedFg, 195);
             _assignBtn.Opacity = _assignHover ? 0.85 : 0.30;
             _assignBtn.ToolTip = hasFolder
-                ? T("Assigned extra import folder: " + _assignedImportFolder + " (click to change)", "已指定额外导入目录：" + _assignedImportFolder + "（点击更改）")
-                : T("Assign an extra folder to pull .mp3 / .wav files from", "指定一个额外文件夹用于导入 .mp3 / .wav 音频");
+                ? T("Assigned extra import folder: " + _assignedImportFolder + " (click to change)", "已指定额外导入目录：" + _assignedImportFolder + "（点击更改）", "Zugewiesener Import-Ordner: " + _assignedImportFolder + " (klicken zum Ändern)")
+                : T("Assign an extra folder to pull .mp3 / .wav files from", "指定一个额外文件夹用于导入 .mp3 / .wav 音频", "Zusätzlichen Ordner für .mp3 / .wav Import festlegen");
         }
 
         private void SetClickToPlay(bool enabled, bool save)
@@ -7484,7 +7568,7 @@ namespace KeyHUD
             UpdateGhostButtonVisual();
             if (_rootBorder != null)
                 _rootBorder.BorderBrush = _isGhostLocked ? LightenHex(_theme.FrameBorder, 32, 165) : BrushFromHex(_theme.FrameBorder, 115);
-            ShowHeaderStatus(locked ? "Ghost ON • C+A+L" : "Ghost OFF", locked ? "#FBBF24" : "#4ADE80", 3000);
+            ShowHeaderStatus(locked ? T("Ghost ON • C+A+L", "幽灵锁定 • C+A+L", "Ghost AN • S+A+L") : T("Ghost OFF", "幽灵解锁", "Ghost AUS"), locked ? "#FBBF24" : "#4ADE80", 3000);
         }
 
         private void UpdateGhostRowLayout()
@@ -7511,13 +7595,13 @@ namespace KeyHUD
             _ghostText.FontFamily = _appFont;
             if (_isGhostLocked)
             {
-                _ghostText.Text = T("Ghost Lock (Ctrl+Alt+L)", "幽灵锁定 (Ctrl+Alt+L)");
+                _ghostText.Text = T("Ghost Lock (Ctrl+Alt+L)", "幽灵锁定 (Ctrl+Alt+L)", "Ghost-Sperre (Strg+Alt+L)");
                 _ghostIcon.Data = Geometry.Parse("M3,5 L3,3.2 A2.3,2.3 0 0 1 7.6,3.2 L7.6,5 M2,5 L8.6,5 L8.6,10 L2,10 Z");
                 _ghostIcon.Stroke = BrushFromHex("#FACC15");
             }
             else
             {
-                _ghostText.Text = T("Ghost Lock", "幽灵锁定");
+                _ghostText.Text = T("Ghost Lock", "幽灵锁定", "Ghost-Sperre");
                 _ghostIcon.Data = Geometry.Parse("M3,5 L3,2.5 A2.3,2.3 0 0 1 7.6,2.5 M2,5 L8.6,5 L8.6,10 L2,10 Z");
                 _ghostIcon.Stroke = BrushFromHex(_theme.MutedFg, 195);
             }
@@ -7542,7 +7626,7 @@ namespace KeyHUD
         private void UpdatePinButtonVisual()
         {
             if (_pinBtn == null || _pinIcon == null) return;
-            _pinBtn.ToolTip = _isPinned ? T("Pinned on top — click to unpin", "已置顶 — 点击取消置顶") : T("Pin window above all others", "将窗口置顶显示");
+            _pinBtn.ToolTip = _isPinned ? T("Pinned on top — click to unpin", "已置顶 — 点击取消置顶", "Angepinnt — klicken zum Lösen") : T("Pin window above all others", "将窗口置顶显示", "Fenster immer im Vordergrund halten");
             _pinBtn.Opacity = _isPinned ? 1.0 : 0.55;
             _pinBtn.BorderBrush = _isPinned ? BrushFromHex("#EF4444", 220) : BrushFromHex("#475569", 90);
             _pinIcon.Fill = _isPinned ? BrushFromHex("#F87171") : BrushFromHex("#CBD5E1");
@@ -7551,7 +7635,9 @@ namespace KeyHUD
         private void UpdateKbToggleVisual()
         {
             if (_kbToggleBtn == null) return;
-            _kbToggleBtn.ToolTip = _showKeyboard ? "Hide mini keyboard" : "Show mini keyboard";
+            _kbToggleBtn.ToolTip = _showKeyboard
+                ? T("Hide mini keyboard", "隐藏迷你键盘", "Mini-Tastatur ausblenden")
+                : T("Show mini keyboard", "显示迷你键盘", "Mini-Tastatur einblenden");
             _kbToggleBtn.Opacity = 1.0;
             _kbToggleBtn.Foreground = _kbToggleHover ? BrushFromHex("#F1F5F9", 255) : BrushFromHex("#CBD5E1", 130);
             _kbToggleBtn.BorderBrush = _showKeyboard ? BrushFromHex(_theme.FrameBorder, 190) : BrushFromHex("#475569", 90);
@@ -7591,37 +7677,37 @@ namespace KeyHUD
         {
             if (vk >= 48 && vk <= 57) return ((char)vk).ToString();
             if (vk >= 65 && vk <= 90) return ((char)vk).ToString();
-            if (vk >= 96 && vk <= 105) return T("Numpad ", "小键盘 ") + (vk - 96);
+            if (vk >= 96 && vk <= 105) return T("Numpad ", "小键盘 ", "Num ") + (vk - 96);
             if (vk >= 112 && vk <= 135) return "F" + (vk - 111);
             switch (vk)
             {
-                case 8: return T("Backspace", "退格键");
-                case 9: return T("Tab", "制表键");
-                case 13: return T("Enter", "回车键");
-                case 19: return T("Pause", "暂停键");
-                case 20: return T("Caps Lock", "大写锁定");
-                case 27: return T("Escape", "退出键");
-                case 32: return T("Space", "空格键");
-                case 33: return T("Page Up", "上翻页");
-                case 34: return T("Page Down", "下翻页");
-                case 35: return T("End", "行尾键");
-                case 36: return T("Home", "行首键");
-                case 37: return T("Left Arrow", "左方向键");
-                case 38: return T("Up Arrow", "上方向键");
-                case 39: return T("Right Arrow", "右方向键");
-                case 40: return T("Down Arrow", "下方向键");
-                case 44: return T("Print Screen", "截屏键");
-                case 45: return T("Insert", "插入键");
-                case 46: return T("Delete", "删除键");
+                case 8: return T("Backspace", "退格键", "Rücktaste");
+                case 9: return T("Tab", "制表键", "Tab");
+                case 13: return T("Enter", "回车键", "Eingabe");
+                case 19: return T("Pause", "暂停键", "Pause");
+                case 20: return T("Caps Lock", "大写锁定", "Feststelltaste");
+                case 27: return T("Escape", "退出键", "Esc");
+                case 32: return T("Space", "空格键", "Leertaste");
+                case 33: return T("Page Up", "上翻页", "Bild↑");
+                case 34: return T("Page Down", "下翻页", "Bild↓");
+                case 35: return T("End", "行尾键", "Ende");
+                case 36: return T("Home", "行首键", "Pos1");
+                case 37: return T("Left Arrow", "左方向键", "Pfeil links");
+                case 38: return T("Up Arrow", "上方向键", "Pfeil hoch");
+                case 39: return T("Right Arrow", "右方向键", "Pfeil rechts");
+                case 40: return T("Down Arrow", "下方向键", "Pfeil runter");
+                case 44: return T("Print Screen", "截屏键", "Druck");
+                case 45: return T("Insert", "插入键", "Einfg");
+                case 46: return T("Delete", "删除键", "Entf");
                 case 91:
                 case 92: return "Windows";
-                case 106: return T("Numpad *", "小键盘 *");
-                case 107: return T("Numpad +", "小键盘 +");
-                case 109: return T("Numpad -", "小键盘 -");
-                case 110: return T("Numpad .", "小键盘 .");
-                case 111: return T("Numpad /", "小键盘 /");
-                case 144: return T("Num Lock", "数字锁定");
-                case 145: return T("Scroll Lock", "滚动锁定");
+                case 106: return T("Numpad *", "小键盘 *", "Num *");
+                case 107: return T("Numpad +", "小键盘 +", "Num +");
+                case 109: return T("Numpad -", "小键盘 -", "Num -");
+                case 110: return T("Numpad .", "小键盘 .", "Num ,");
+                case 111: return T("Numpad /", "小键盘 /", "Num /");
+                case 144: return T("Num Lock", "数字锁定", "Num-Taste");
+                case 145: return T("Scroll Lock", "滚动锁定", "Rollen");
                 default: return SoundboardLibrary.VkToReadableName(vk);
             }
         }
@@ -7629,14 +7715,16 @@ namespace KeyHUD
         private string FormatFullKeyCombo(KeybindItem item)
         {
             if (item == null) return "";
+            string ctrlLbl = T("Ctrl", "Ctrl", "Strg");
+            string shiftLbl = T("Shift", "Shift", "Umschalt");
             if (item.RawKeys != null && item.RawKeys.Length > 0)
             {
                 var mods = new List<string>();
                 var prims = new List<string>();
                 foreach (int k in item.RawKeys)
                 {
-                    if (k == 17 || k == 162 || k == 163) { if (!mods.Contains("Ctrl")) mods.Add("Ctrl"); }
-                    else if (k == 16 || k == 160 || k == 161) { if (!mods.Contains("Shift")) mods.Add("Shift"); }
+                    if (k == 17 || k == 162 || k == 163) { if (!mods.Contains(ctrlLbl)) mods.Add(ctrlLbl); }
+                    else if (k == 16 || k == 160 || k == 161) { if (!mods.Contains(shiftLbl)) mods.Add(shiftLbl); }
                     else if (k == 18 || k == 164 || k == 165) { if (!mods.Contains("Alt")) mods.Add("Alt"); }
                     else prims.Add(FormatFullVkName(k));
                 }
@@ -7652,22 +7740,22 @@ namespace KeyHUD
             {
                 string tok = p.Trim();
                 string up = tok.ToUpperInvariant();
-                if (up == "C" || up == "CTL" || up == "CTRL") expanded.Add("Ctrl");
-                else if (up == "S" || up == "SHF" || up == "SHIFT") expanded.Add("Shift");
+                if (up == "C" || up == "CTL" || up == "CTRL") expanded.Add(ctrlLbl);
+                else if (up == "S" || up == "SHF" || up == "SHIFT") expanded.Add(shiftLbl);
                 else if (up == "A" || up == "ALT") expanded.Add("Alt");
-                else if (up == "PRNT" || up == "PRT" || up == "PRTSC" || up == "PRTSCN" || up == "SYS REQ" || up == "SYSREQ") expanded.Add(T("Print Screen", "截屏键"));
-                else if (up == "PGUP" || up == "PG UP") expanded.Add(T("Page Up", "上翻页"));
-                else if (up == "PGDN" || up == "PG DN") expanded.Add(T("Page Down", "下翻页"));
-                else if (up == "INS") expanded.Add(T("Insert", "插入键"));
-                else if (up == "DEL") expanded.Add(T("Delete", "删除键"));
-                else if (up == "BKSP" || up == "BS") expanded.Add(T("Backspace", "退格键"));
-                else if (up == "ESC") expanded.Add(T("Escape", "退出键"));
-                else if (up == "UP") expanded.Add(T("Up Arrow", "上方向键"));
-                else if (up == "DOWN") expanded.Add(T("Down Arrow", "下方向键"));
-                else if (up == "LEFT") expanded.Add(T("Left Arrow", "左方向键"));
-                else if (up == "RIGHT") expanded.Add(T("Right Arrow", "右方向键"));
-                else if (up == "CAPS") expanded.Add(T("Caps Lock", "大写锁定"));
-                else if (up == "SCRLK") expanded.Add(T("Scroll Lock", "滚动锁定"));
+                else if (up == "PRNT" || up == "PRT" || up == "PRTSC" || up == "PRTSCN" || up == "SYS REQ" || up == "SYSREQ") expanded.Add(T("Print Screen", "截屏键", "Druck"));
+                else if (up == "PGUP" || up == "PG UP") expanded.Add(T("Page Up", "上翻页", "Bild↑"));
+                else if (up == "PGDN" || up == "PG DN") expanded.Add(T("Page Down", "下翻页", "Bild↓"));
+                else if (up == "INS") expanded.Add(T("Insert", "插入键", "Einfg"));
+                else if (up == "DEL") expanded.Add(T("Delete", "删除键", "Entf"));
+                else if (up == "BKSP" || up == "BS") expanded.Add(T("Backspace", "退格键", "Rücktaste"));
+                else if (up == "ESC") expanded.Add(T("Escape", "退出键", "Esc"));
+                else if (up == "UP") expanded.Add(T("Up Arrow", "上方向键", "Pfeil hoch"));
+                else if (up == "DOWN") expanded.Add(T("Down Arrow", "下方向键", "Pfeil runter"));
+                else if (up == "LEFT") expanded.Add(T("Left Arrow", "左方向键", "Pfeil links"));
+                else if (up == "RIGHT") expanded.Add(T("Right Arrow", "右方向键", "Pfeil rechts"));
+                else if (up == "CAPS") expanded.Add(T("Caps Lock", "大写锁定", "Feststelltaste"));
+                else if (up == "SCRLK") expanded.Add(T("Scroll Lock", "滚动锁定", "Rollen"));
                 else expanded.Add(tok);
             }
             return string.Join(" + ", expanded);
@@ -7925,7 +8013,7 @@ namespace KeyHUD
             _pulseTimer.Start();
 
             _clockTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-            _clockTimer.Tick += (s, e) => _clockText.Text = DateTime.Now.ToString("h:mm:ss tt");
+            _clockTimer.Tick += (s, e) => _clockText.Text = DateTime.Now.ToString(_germanMode ? "HH:mm:ss" : "h:mm:ss tt");
             _clockTimer.Start();
         }
 
@@ -7934,8 +8022,8 @@ namespace KeyHUD
             bool micReady = !string.IsNullOrWhiteSpace(_remoteDeviceId) && StandaloneAudioEngine.IsDeviceAvailable(_remoteDeviceId);
             _statusDot.Fill = micReady ? BrushFromHex(_theme.DotRunning) : BrushFromHex("#F59E0B");
             _statusDot.ToolTip = micReady
-                ? T("Standalone Audio Ready: Headphones + Virtual Mic (click for Audio Settings)", "独立音频已就绪：耳机 + 虚拟麦克风（点击打开音频设置）")
-                : T("Standalone Audio: Headphones Only — click dot for Virtual Mic Setup (VB-CABLE)", "独立音频：仅耳机模式 — 点击圆点配置虚拟麦克风 (VB-CABLE)");
+                ? T("Standalone Audio Ready: Headphones + Virtual Mic (click for Audio Settings)", "独立音频已就绪：耳机 + 虚拟麦克风（点击打开音频设置）", "Standalone-Audio bereit: Kopfhörer + Virt. Mikro (klicken für Audio-Einstellungen)")
+                : T("Standalone Audio: Headphones Only — click dot for Virtual Mic Setup (VB-CABLE)", "独立音频：仅耳机模式 — 点击圆点配置虚拟麦克风 (VB-CABLE)", "Standalone-Audio: Nur Kopfhörer — Punkt klicken für Virt. Mikro-Einrichtung (VB-CABLE)");
         }
 
         private void SnugStartupHeight()
@@ -7974,9 +8062,14 @@ namespace KeyHUD
                 var ser = new JavaScriptSerializer();
                 var d = ser.DeserializeObject(File.ReadAllText(_uiStatePath, Encoding.UTF8)) as Dictionary<string, object>;
                 if (d == null) return;
-                if (d.ContainsKey("ChineseMode"))
+                if (d.ContainsKey("Language"))
                 {
-                    _chineseMode = Convert.ToBoolean(d["ChineseMode"]);
+                    string lang = Convert.ToString(d["Language"]) ?? "en";
+                    _language = (lang == "zh" || lang == "de") ? lang : "en";
+                }
+                else if (d.ContainsKey("ChineseMode") && Convert.ToBoolean(d["ChineseMode"]))
+                {
+                    _language = "zh";
                 }
                 if (d.ContainsKey("ActiveProfile"))
                 {
@@ -8137,6 +8230,7 @@ namespace KeyHUD
                     { "HideGhostButton", _hideGhostButton },
                     { "CompactLayeredTiles", _compactLayeredTiles },
                     { "PhysicalKeycaps", _physicalKeycaps },
+                    { "Language", _language },
                     { "ChineseMode", _chineseMode },
                     { "ActiveProfile", _activeProfile },
                     { "CollapsedTabs", _collapsedTabs.ToArray() }
