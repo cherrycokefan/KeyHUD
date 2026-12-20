@@ -5851,6 +5851,31 @@ namespace KeyHUD
               + "• Ctrl + Alt + L : Toggle Ghost / Game Lock\n"
               + "• Shift + Backspace : Stop playing sound immediately");
 
+            addSec("SUPPORT KEY HUD",
+                "Key HUD is 100% free & open-source. If it's made your sessions more fun, you can toss a tip on Ko-fi!");
+            var supportRow = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Margin = new Thickness(0, 5, 0, 3)
+            };
+            var kofiBtn = new Button
+            {
+                Content = "♥ Support on Ko-fi",
+                FontFamily = _appFont,
+                FontSize = 7.9,
+                FontWeight = FontWeights.SemiBold,
+                Padding = new Thickness(9, 2.5, 9, 2.5),
+                Background = BrushFromHex("#4C1024", 225),
+                Foreground = BrushFromHex("#FDA4AF"),
+                BorderBrush = BrushFromHex("#E11D48", 190),
+                Cursor = Cursors.Hand,
+                ToolTip = "https://ko-fi.com/cherrycokefan"
+            };
+            kofiBtn.Click += (s, e) => { try { Process.Start(new ProcessStartInfo("https://ko-fi.com/cherrycokefan") { UseShellExecute = true }); } catch { } };
+            supportRow.Children.Add(kofiBtn);
+            body.Children.Add(supportRow);
+
             // Playful secret multi-app importer section dutifully documented right at the bottom!
             addSec("PSST... SECRET IMPORTER",
                 "Already have a soundboard somewhere else? Click the tiny hidden box right below to quietly pull in sound lists & macros from Soundux, Soundpad (.spl), or EXP Soundboard (.json) — or browse for a config file directly. (If an app isn't installed on this PC, pressing its auto-detect option simply does nothing!)");

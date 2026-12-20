@@ -1,5 +1,9 @@
 # Key HUD
 
+[![Download on itch.io](https://img.shields.io/badge/Download%20on-itch.io-FA5C5C?style=flat-square&logo=itch.io&logoColor=white)](https://cherrycokefan.itch.io/key-hud)
+[![Support on Ko-fi](https://img.shields.io/badge/Support%20on-Ko--fi-E11D48?style=flat-square&logo=ko-fi&logoColor=white)](https://ko-fi.com/cherrycokefan)
+[![License: MIT](https://img.shields.io/badge/License-MIT-38BDF8?style=flat-square)](LICENSE)
+
 A lightweight, **100% standalone** transparent Windows soundboard & live keybind HUD built for VRChat, Discord, and desktop gaming — compiled to a single **~240 KB** native `.exe` with zero external runtimes, zero Electron bloat, and zero `ffmpeg` required.
 
 ![Key HUD Preview](docs/preview.png)
@@ -32,8 +36,8 @@ A lightweight, **100% standalone** transparent Windows soundboard & live keybind
    > **Windows SmartScreen / Antivirus note:** Because the executable is unsigned and uses Windows' global hotkey hook (`SetWindowsHookEx`) so macros work inside fullscreen games, SmartScreen or heuristic antivirus shields (like Bitdefender Advanced Threat Defense) may show a false positive on first run. Click **More info → Run anyway** (or add an exception), or inspect & compile directly from the clean C# source below in 1 second via `.\build.ps1`.
 3. **Drag & drop** `.mp3` / `.wav` / `.m4a` / `.flac` clips straight onto the window — Key HUD auto-assigns conflict-free macros and icons immediately.
 
-### Routing Into VRChat / Discord (30-Second Windows Setup)
-Key HUD works out of the box on your headphones, and has a **built-in Virtual Mic Setup Helper** right inside **Audio Settings** (click the **top-left status dot** or **`☰` → Audio Settings...**):
+### Routing Into VRChat / Discord
+> **Broadcasting into VRChat / Discord (30-Second Setup):** Click the **top-left status dot** inside Key HUD for the built-in 3-step **Virtual Mic Setup Helper** — includes a 1-click link to free **VB-CABLE** ([vb-audio.com/Cable](https://vb-audio.com/Cable/)), **Auto-Detect Cable** (no restart needed), and a **Windows Mic Settings** shortcut to keep your real voice + soundboard playing together!
 
 1. **Install Virtual Cable (Free):** Click **`Get VB-CABLE (Free)`** inside Key HUD's Audio Settings (or download directly from [vb-audio.com/Cable](https://vb-audio.com/Cable/)), unzip it, right-click **`VBCABLE_Setup_x64.exe`**, and choose **Run as Administrator → Install Driver**. *(Already use Voicemeeter? Key HUD auto-detects `Voicemeeter Input` too.)*
 2. **Connect in One Click:** Back in Key HUD's Audio Settings, click **`Auto-Detect Cable`** — it immediately hooks into **`CABLE Input`** and turns the top-left status dot **Green** (no app restart needed).
@@ -74,6 +78,14 @@ KeyHUD/
 ├── KeyHUD.ico          # Application & tray icon
 └── icons/              # Crisp 14×14 sound icons + 64-icon randomized pack
 ```
+
+---
+
+## Support Key HUD
+
+Key HUD is **100% free & open-source**. If it saved you a headache or made your VRChat / Discord sessions more fun, you can buy me a cherry coke (or coffee!) on Ko-fi:
+
+[![Support on Ko-fi](https://img.shields.io/badge/Support%20on-Ko--fi-E11D48?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/cherrycokefan)
 
 ---
 
