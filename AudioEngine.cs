@@ -256,6 +256,7 @@ namespace KeyHUD
         }
 
         private readonly object _lock = new object();
+        private readonly Dictionary<string, float> _autoLevelCache = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
         private bool _mfStarted;
         private PlaybackSession _currentSession;
         private volatile float _currentPeak;
@@ -371,19 +372,162 @@ namespace KeyHUD
             }
         }
 
+        private static float SoftLimit(float x)
+        {
+            float ax = x < 0f ? -x : x;
+            if (ax <= 0.80f) return x;
+            float limited = 0.80f + 0.17f * (float)Math.Tanh((ax - 0.80f) / 0.17f);
+            return x < 0f ? -limited : limited;
+        }
+
+        private string GetAutoLevelCacheKey(string filePath)
+        {
+            try
+            {
+                var fi = new FileInfo(filePath);
+                if (fi.Exists)
+                    return filePath + "|" + fi.Length + "|" + fi.LastWriteTimeUtc.Ticks;
+            }
+            catch { }
+            return filePath;
+        }
+
+        private bool TryGetCachedAutoLevelGain(string filePath, out float gain)
+        {
+            string key = GetAutoLevelCacheKey(filePath);
+            lock (_lock)
+            {
+                return _autoLevelCache.TryGetValue(key, out gain);
+            }
+        }
+
+        private float ComputeAutoLevelGain(string filePath)
+        {
+            string key = GetAutoLevelCacheKey(filePath);
+            lock (_lock)
+            {
+                float cached;
+                if (_autoLevelCache.TryGetValue(key, out cached))
+                    return cached;
+            }
+
+            float computed = 1.0f;
+            IMFSourceReader reader = null;
+            IMFMediaType mediaType = null;
+            try
+            {
+                if (MFCreateSourceReaderFromURL(filePath, IntPtr.Zero, out reader) == 0 && reader != null &&
+                    MFCreateMediaType(out mediaType) == 0 && mediaType != null)
+                {
+                    Guid kMajor = MF_MT_MAJOR_TYPE, vAudio = MFMediaType_Audio;
+                    Guid kSub = MF_MT_SUBTYPE, vFloat = MFAudioFormat_Float;
+                    mediaType.SetGUID(ref kMajor, ref vAudio);
+                    mediaType.SetGUID(ref kSub, ref vFloat);
+
+                    if (reader.SetCurrentMediaType(0xFFFFFFFDu, IntPtr.Zero, mediaType) == 0)
+                    {
+                        double sumSq = 0.0;
+                        long activeSamples = 0;
+                        long totalRead = 0;
+                        const long maxFloatsToScan = 1152000; // ~12s of 48kHz stereo
+                        float[] bufArr = new float[0];
+
+                        while (totalRead < maxFloatsToScan)
+                        {
+                            uint actualIdx, flags;
+                            long ts;
+                            IMFSample sample = null;
+                            int hr = reader.ReadSample(0xFFFFFFFDu, 0, out actualIdx, out flags, out ts, out sample);
+                            if (hr != 0 || (flags & 2) != 0)
+                            {
+                                if (sample != null) Marshal.ReleaseComObject(sample);
+                                break;
+                            }
+                            if (sample == null) continue;
+
+                            IMFMediaBuffer buf = null;
+                            try
+                            {
+                                if (sample.ConvertToContiguousBuffer(out buf) != 0 || buf == null) continue;
+                                IntPtr pSrc;
+                                uint maxLen, curLen;
+                                if (buf.Lock(out pSrc, out maxLen, out curLen) != 0) continue;
+                                try
+                                {
+                                    int count = (int)(curLen / 4);
+                                    if (count <= 0) continue;
+                                    if (bufArr.Length < count) bufArr = new float[count];
+                                    Marshal.Copy(pSrc, bufArr, 0, count);
+                                    for (int i = 0; i < count; i++)
+                                    {
+                                        float v = bufArr[i];
+                                        float av = v < 0f ? -v : v;
+                                        if (av > 0.01f)
+                                        {
+                                            sumSq += (double)v * v;
+                                            activeSamples++;
+                                        }
+                                    }
+                                    totalRead += count;
+                                }
+                                finally
+                                {
+                                    buf.Unlock();
+                                }
+                            }
+                            finally
+                            {
+                                if (buf != null) Marshal.ReleaseComObject(buf);
+                                Marshal.ReleaseComObject(sample);
+                            }
+                        }
+
+                        if (activeSamples >= 64)
+                        {
+                            float activeRms = (float)Math.Sqrt(sumSq / activeSamples);
+                            if (activeRms >= 0.005f)
+                            {
+                                // Target ~-13 dBFS active RMS so quiet clips clear Discord/VRChat mic gates cleanly
+                                computed = Math.Max(1.0f, Math.Min(3.2f, 0.22f / activeRms));
+                            }
+                        }
+                    }
+                }
+            }
+            catch { computed = 1.0f; }
+            finally
+            {
+                if (mediaType != null) Marshal.ReleaseComObject(mediaType);
+                if (reader != null) Marshal.ReleaseComObject(reader);
+            }
+
+            lock (_lock)
+            {
+                _autoLevelCache[key] = computed;
+            }
+            return computed;
+        }
+
         public void PlayDual(string filePath, string localDeviceId, float localGain, string remoteDeviceId, float remoteGain, Action onFinished)
+        {
+            PlayDual(filePath, localDeviceId, localGain, remoteDeviceId, remoteGain, false, onFinished);
+        }
+
+        public void PlayDual(string filePath, string localDeviceId, float localGain, string remoteDeviceId, float remoteGain, bool autoLevelRemote, Action onFinished)
         {
             if (string.IsNullOrWhiteSpace(filePath)) return;
             string winPath = filePath.Replace('/', '\\');
             if (!File.Exists(winPath)) return;
 
-            var targets = new List<Tuple<string, float, bool>>();
+            // Tuple: (deviceId, gain, reportPeak, isRemote)
+            var targets = new List<Tuple<string, float, bool, bool>>();
             // Local output: empty string means Windows Default Playback Device
             if (localGain > 0.005f)
-                targets.Add(Tuple.Create(localDeviceId ?? "", localGain, true));
+                targets.Add(Tuple.Create(localDeviceId ?? "", localGain, true, false));
 
             // Remote / Virtual Mic output (only if configured and distinct from local)
             bool hasRemote = !string.IsNullOrWhiteSpace(remoteDeviceId) && remoteGain > 0.005f;
+            bool remoteIncluded = false;
             if (hasRemote)
             {
                 string resolvedLocal = localDeviceId;
@@ -393,7 +537,10 @@ namespace KeyHUD
                     if (def != null) resolvedLocal = def.Id;
                 }
                 if (!string.Equals(resolvedLocal, remoteDeviceId, StringComparison.OrdinalIgnoreCase))
-                    targets.Add(Tuple.Create(remoteDeviceId, remoteGain, targets.Count == 0));
+                {
+                    targets.Add(Tuple.Create(remoteDeviceId, remoteGain, targets.Count == 0, true));
+                    remoteIncluded = true;
+                }
             }
 
             if (targets.Count == 0) return;
@@ -412,17 +559,59 @@ namespace KeyHUD
                 _currentPeak = 0f;
             }
 
-            foreach (var t in targets)
+            Action<float> launchStreams = (remoteAutoBoost) =>
             {
-                string devId = t.Item1;
-                float gain = t.Item2;
-                bool reportPeak = t.Item3;
-                var th = new Thread(() => RunWasapiStream(winPath, devId, gain, reportPeak, session))
+                foreach (var t in targets)
                 {
-                    IsBackground = true
-                };
-                th.SetApartmentState(ApartmentState.MTA);
-                th.Start();
+                    string devId = t.Item1;
+                    float gain = t.Item4 ? Math.Min(6.0f, t.Item2 * remoteAutoBoost) : t.Item2;
+                    bool reportPeak = t.Item3;
+                    var th = new Thread(() => RunWasapiStream(winPath, devId, gain, reportPeak, session))
+                    {
+                        IsBackground = true
+                    };
+                    th.SetApartmentState(ApartmentState.MTA);
+                    th.Start();
+                }
+            };
+
+            if (remoteIncluded && autoLevelRemote)
+            {
+                float cachedBoost;
+                if (TryGetCachedAutoLevelGain(winPath, out cachedBoost))
+                {
+                    launchStreams(cachedBoost);
+                }
+                else
+                {
+                    var prep = new Thread(() =>
+                    {
+                        float boost = ComputeAutoLevelGain(winPath);
+                        if (session.Cancelled)
+                        {
+                            lock (_lock)
+                            {
+                                if (_currentSession == session)
+                                {
+                                    _isPlaying = false;
+                                    _currentPeak = 0f;
+                                    _currentSession = null;
+                                }
+                            }
+                            return;
+                        }
+                        launchStreams(boost);
+                    })
+                    {
+                        IsBackground = true
+                    };
+                    prep.SetApartmentState(ApartmentState.MTA);
+                    prep.Start();
+                }
+            }
+            else
+            {
+                launchStreams(1.0f);
             }
         }
 
@@ -586,9 +775,7 @@ namespace KeyHUD
                                     int baseI = startIdx + f * channels;
                                     for (int c = 0; c < channels; c++)
                                     {
-                                        float v = scratch[baseI + c] * env;
-                                        if (v > 0.98f) v = 0.98f;
-                                        else if (v < -0.98f) v = -0.98f;
+                                        float v = SoftLimit(scratch[baseI + c] * env);
                                         scratch[baseI + c] = v;
                                         float av = v < 0 ? -v : v;
                                         if (av > chunkPeak) chunkPeak = av;

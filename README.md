@@ -4,7 +4,7 @@
 [![Support on Ko-fi](https://img.shields.io/badge/Support%20on-Ko--fi-E11D48?style=flat-square&logo=ko-fi&logoColor=white)](https://ko-fi.com/cherrycokefan)
 [![License: MIT](https://img.shields.io/badge/License-MIT-38BDF8?style=flat-square)](LICENSE)
 
-A lightweight, **100% standalone** transparent Windows soundboard & live keybind HUD built for VRChat, Discord, and desktop gaming — compiled to a single **~240 KB** native `.exe` with zero external runtimes, zero Electron bloat, and zero `ffmpeg` required.
+A lightweight, **100% standalone** transparent Windows soundboard & live keybind HUD built for VRChat, Discord, and desktop gaming — compiled to a single **~430 KB** native `.exe` with zero external runtimes, zero Electron bloat, and zero `ffmpeg` required.
 
 ![Key HUD Preview](docs/preview.png)
 
@@ -12,7 +12,7 @@ A lightweight, **100% standalone** transparent Windows soundboard & live keybind
 
 ## Highlights
 
-- **100% Standalone Native Audio Engine** — Decodes `.mp3`, `.wav`, `.m4a`, `.aac`, `.wma`, and `.flac` using built-in Windows **MediaFoundation** and streams simultaneously via dual **WASAPI** to your **Headphones** + **Virtual Mic** (`VB-Cable` auto-detected).
+- **100% Standalone Native Audio Engine** — Decodes `.mp3`, `.wav`, `.m4a`, `.aac`, `.wma`, and `.flac` using built-in Windows **MediaFoundation** and streams simultaneously via dual **WASAPI** to your **Headphones** + **Virtual Mic** (`VB-Cable` auto-detected), with built-in **Auto-Level Quiet Clips** (active-RMS boost + smooth soft-limiter) and up to **200% Mic Boost** so soft clips cut cleanly through Discord/VRChat noise gates without crackling.
 - **Single-Sound Mode + Live Visual Feedback** — Plays one sound at a time (no overlap), lights up the active tile with a real-time progress bar, pulses the top-left status dot live with PCM audio peaks, and supports **press same key again to stop**.
 - **Conflict-Free Auto-Binding** — Pulls new clips via drag-and-drop or the purple `⬇` button and assigns legible `Ctrl` / `Shift` macros after checking your board, OBS configs, and live Windows `RegisterHotKey` (falling back to `Alt` only once `Ctrl` & `Shift` keys are exhausted).
 - **Compact Live Mini Keyboard** — Shows real-time key presses (clean outer-border-only highlight) and highlights any hovered bind's exact key combo in a matching keyboard shade, with a header toggle (`⌨`) that auto-shrinks the window and remembers its state across sessions.
@@ -25,7 +25,7 @@ A lightweight, **100% standalone** transparent Windows soundboard & live keybind
   - **Rename Label**, **Re-roll Random Icon**, **Upload / Pick Custom Icon** *(bit-exact `≤14×14` pixel icons or automatic `14×14` fit)*, and **Remove**
   - Conditional **Save** button with an unsaved-changes prompt on exit
 - **Single-Box Cyber + DOS Startup & Post-Load Scatter FX** — Opens inside one seamless rounded window with a Cyber boot console, streaming black & blue block bar, low-tech `C:\KEYHUD>` DOS progress bar, and a 3-second diagonal cool-color flicker & scatter reveal behind the HUD.
-- **Themes, 4 Macro Profiles, Transparency & Secrets** — Includes 4 built-in themes (**Cyber**, **Japan**, **Emerald**, **Amber**), **4 independent Macro Profiles (`1`–`4`)** inside `ReadMe.MD` (swap entire boards/keybinds without wiping your main setup — plus right-click copy/clear per slot!), 14-step snapped tile font scaling, smooth transparency slider, `.zip` profile backup/restore (backs up all 4 profiles), multi-app migration (**Soundux**, **Soundpad `.spl`**, **EXP Soundboard `.json`**), and a few hidden Easter eggs tucked inside the HUD and `ReadMe.MD`.
+- **Themes, 4 Macro Profiles, Chinese Mode (`中`), Transparency & Secrets** — Includes 4 built-in themes (**Cyber**, **Japan**, **Emerald**, **Amber**), **4 independent Macro Profiles (`1`–`4`)** inside `ReadMe.MD` (swap entire boards/keybinds without wiping your main setup — plus right-click copy/clear per slot!), **1-click Full Simplified Chinese Mode (`中`)** at the top of `ReadMe.MD` (translates the entire HUD, menus, Audio Setup helper, mini keyboard legends, hover key names, and adds Chinese IME key-capture support!), 14-step snapped tile font scaling (`Left Ctrl + Mouse Wheel`), smooth transparency slider, `.zip` profile backup/restore (backs up all 4 profiles), multi-app migration (**Soundux**, **Soundpad `.spl`**, **EXP Soundboard `.json`**), and a few hidden Easter eggs tucked inside the HUD and `ReadMe.MD`.
 
 ---
 
@@ -52,6 +52,7 @@ A lightweight, **100% standalone** transparent Windows soundboard & live keybind
 | **`Ctrl + Alt + H`** | Show / Hide HUD globally |
 | **`Ctrl + Alt + L`** | Toggle Ghost / Game Lock (click-through mode) |
 | **`Shift + Backspace`** | Stop playing sound immediately |
+| **`Left Ctrl + Mouse Wheel`** | Resize sound tile text (disengages after releasing LCtrl & 1.5s wheel idle) |
 | **Top-left status dot** | Open Audio Routing & Volume Settings *(Green = Dual Stream Ready, Amber = Headphones Only)* |
 | **Bright Purple `⬇`** | Pull & auto-bind new clips from Downloads (past 72h, ≤15 MB), assigned folder, and Sounds |
 | **Dark Purple `☰`** | Audio Settings, Import from Soundux, Backup / Restore `.zip`, Custom Icons folder, Center Window |
