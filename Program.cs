@@ -32,7 +32,7 @@ using Forms = System.Windows.Forms;
 [assembly: AssemblyTitle("Key HUD")]
 [assembly: AssemblyDescription("Standalone transparent soundboard + keybind HUD + pop-out mini keyboard")]
 [assembly: AssemblyProduct("Key HUD")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
 
 namespace KeyHUD
 {
@@ -575,7 +575,7 @@ namespace KeyHUD
         private TextBlock _sortLengthText;
         private Border _pageUpBtn;
         private Border _pageDownBtn;
-        private const string AppVersion = "1.0.0";
+        private const string AppVersion = "1.1.0";
         private const string ItchPageUrl = "https://cherrycokefan.itch.io/key-hud";
         private const string GitHubLatestReleaseApi = "https://api.github.com/repos/cherrycokefan/KeyHUD/releases/latest";
         private bool _sortByLength = false;
@@ -593,6 +593,7 @@ namespace KeyHUD
         private bool _devModeUnlocked = false;
         private bool _devPanelExpanded = false;
         private readonly Dictionary<string, string> _devColorOverrides = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, string> _savedDevColorOverrides = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private bool _twistShuffleBtnEnabled = false;
         private bool _twistCrtEnabled = false;
         private bool _twistRainbowEnabled = false;
@@ -1611,24 +1612,30 @@ namespace KeyHUD
             Grid.SetColumn(scroll, 0);
             rootGrid.Children.Add(scroll);
 
-            // Tiny theme-colored in-app slider hint positioned directly below the hovered slider in Row 0's bottom track
+            // Dedicated zero-margin Canvas in Row 0 so slider hover hints center pixel-perfectly beneath each slider!
+            var sliderHintCanvas = new Canvas
+            {
+                IsHitTestVisible = false,
+                ClipToBounds = false
+            };
             _sliderHoverHint = new TextBlock
             {
                 FontFamily = _appFont,
                 FontSize = 6.9,
                 FontWeight = FontWeights.Bold,
-                HorizontalAlignment = HorizontalAlignment.Left,
-                VerticalAlignment = VerticalAlignment.Bottom,
-                Margin = new Thickness(0, 0, 0, 0.5),
+                Margin = new Thickness(0),
                 IsHitTestVisible = false,
                 Opacity = 0.0
             };
             TextOptions.SetTextFormattingMode(_sliderHoverHint, TextFormattingMode.Display);
-            Panel.SetZIndex(_sliderHoverHint, 50);
-            Grid.SetRow(_sliderHoverHint, 0);
-            Grid.SetColumn(_sliderHoverHint, 0);
-            Grid.SetColumnSpan(_sliderHoverHint, 2);
-            rootGrid.Children.Add(_sliderHoverHint);
+            Canvas.SetBottom(_sliderHoverHint, 0.0);
+            Canvas.SetLeft(_sliderHoverHint, 0.0);
+            sliderHintCanvas.Children.Add(_sliderHoverHint);
+            Panel.SetZIndex(sliderHintCanvas, 50);
+            Grid.SetRow(sliderHintCanvas, 0);
+            Grid.SetColumn(sliderHintCanvas, 0);
+            Grid.SetColumnSpan(sliderHintCanvas, 2);
+            rootGrid.Children.Add(sliderHintCanvas);
 
             // === ROW 2: BOTTOM STRIP (MINI KEYBOARD LEFT | TINY LIVE CLOCK BOTTOM-RIGHT) ===
             var bottomGrid = new Grid { Margin = new Thickness(0, 2, 0, 0), Background = Brushes.Transparent };
@@ -4260,14 +4267,18 @@ namespace KeyHUD
             try
             {
                 FrameworkElement target = anchor ?? (FrameworkElement)_fontScaleSlider;
-                if (target != null && _mainHudGrid != null && target.ActualWidth > 4)
+                var hostCanvas = _sliderHoverHint.Parent as Canvas;
+                if (target != null && hostCanvas != null && target.ActualWidth > 4)
                 {
-                    Point center = target.TranslatePoint(new Point(target.ActualWidth / 2.0, 0), _mainHudGrid);
+                    Point center = target.TranslatePoint(new Point(target.ActualWidth / 2.0, 0), hostCanvas);
+                    _sliderHoverHint.Margin = new Thickness(0);
                     _sliderHoverHint.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
                     double hintW = _sliderHoverHint.DesiredSize.Width;
-                    double maxLeft = Math.Max(4.0, _mainHudGrid.ActualWidth - hintW - 4.0);
+                    double hostW = hostCanvas.ActualWidth > 10 ? hostCanvas.ActualWidth : _mainHudGrid.ActualWidth;
+                    double maxLeft = Math.Max(4.0, hostW - hintW - 4.0);
                     double left = Math.Max(4.0, Math.Min(maxLeft, center.X - hintW / 2.0));
-                    _sliderHoverHint.Margin = new Thickness(left, 0, 0, 0.5);
+                    Canvas.SetLeft(_sliderHoverHint, Math.Round(left, 1));
+                    Canvas.SetBottom(_sliderHoverHint, 0.0);
                 }
             }
             catch { }
@@ -4520,6 +4531,9 @@ namespace KeyHUD
                 if (_board != null) SoundboardLibrary.Save(_board);
                 SaveAssignedPackIcons();
                 SaveCustomLabels();
+                _savedDevColorOverrides.Clear();
+                foreach (var kv in _devColorOverrides) _savedDevColorOverrides[kv.Key] = kv.Value;
+                SaveUiState();
                 foreach (int committedId in _unsavedOriginalVolumes.Keys.ToList())
                     _sessionVolumeOverrides.Remove(committedId);
                 _hasUnsavedEdits = false;
@@ -4852,23 +4866,488 @@ namespace KeyHUD
             return string.Format("#{0:X2}{1:X2}{2:X2}", rb, gb, bb);
         }
 
-        private static double HexToHue(string hex)
+        private static void HexToHsl(string hex, out double h, out double s, out double l)
         {
+            h = 200.0; s = 0.45; l = 0.50;
             try
             {
                 Color col = (Color)ColorConverter.ConvertFromString(hex);
                 double r = col.R / 255.0, g = col.G / 255.0, b = col.B / 255.0;
                 double max = Math.Max(r, Math.Max(g, b));
                 double min = Math.Min(r, Math.Min(g, b));
+                l = (max + min) / 2.0;
                 double d = max - min;
-                if (d < 0.0001) return 200.0;
-                double h;
+                if (d < 0.0001)
+                {
+                    h = 0.0; s = 0.0;
+                    return;
+                }
+                s = l > 0.5 ? d / (2.0 - max - min) : d / (max + min);
                 if (max == r) h = 60.0 * (((g - b) / d) % 6.0);
                 else if (max == g) h = 60.0 * (((b - r) / d) + 2.0);
                 else h = 60.0 * (((r - g) / d) + 4.0);
-                return ((h % 360.0) + 360.0) % 360.0;
+                h = ((h % 360.0) + 360.0) % 360.0;
             }
-            catch { return 200.0; }
+            catch { }
+        }
+
+        private static double HexToHue(string hex)
+        {
+            double h, s, l;
+            HexToHsl(hex, out h, out s, out l);
+            return h;
+        }
+
+        private static string RgbToHex(byte r, byte g, byte b)
+        {
+            return string.Format("#{0:X2}{1:X2}{2:X2}", r, g, b);
+        }
+
+        private static void HslToRgbBytes(double h, double s, double l, out byte rb, out byte gb, out byte bb)
+        {
+            h = ((h % 360.0) + 360.0) % 360.0;
+            s = Math.Max(0.0, Math.Min(1.0, s));
+            l = Math.Max(0.0, Math.Min(1.0, l));
+            double c = (1.0 - Math.Abs(2.0 * l - 1.0)) * s;
+            double x = c * (1.0 - Math.Abs((h / 60.0) % 2.0 - 1.0));
+            double m = l - c / 2.0;
+            double r = 0, g = 0, b = 0;
+            if (h < 60) { r = c; g = x; }
+            else if (h < 120) { r = x; g = c; }
+            else if (h < 180) { g = c; b = x; }
+            else if (h < 240) { g = x; b = c; }
+            else if (h < 300) { r = x; b = c; }
+            else { r = c; b = x; }
+            rb = (byte)Math.Max(0, Math.Min(255, Math.Round((r + m) * 255.0)));
+            gb = (byte)Math.Max(0, Math.Min(255, Math.Round((g + m) * 255.0)));
+            bb = (byte)Math.Max(0, Math.Min(255, Math.Round((b + m) * 255.0)));
+        }
+
+        private string ShowDevColorPickerDialog(Window ownerDlg, string label, string startHex, Action<string> onLivePreview)
+        {
+            string origHex = string.IsNullOrWhiteSpace(startHex) ? "#38BDF8" : startHex;
+            double curH, curS, curL;
+            HexToHsl(origHex, out curH, out curS, out curL);
+            string selectedHex = origHex;
+            bool accepted = false;
+
+            var dlg = new Window
+            {
+                Title = "Color Picker — " + label,
+                Width = 510,
+                SizeToContent = SizeToContent.Height,
+                WindowStyle = WindowStyle.None,
+                AllowsTransparency = true,
+                Background = Brushes.Transparent,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Owner = ownerDlg ?? this,
+                Topmost = true,
+                ResizeMode = ResizeMode.NoResize
+            };
+
+            var outer = new Border
+            {
+                CornerRadius = new CornerRadius(10),
+                Background = new SolidColorBrush(Color.FromArgb(250, _theme.FrameRgb.R, _theme.FrameRgb.G, _theme.FrameRgb.B)),
+                BorderBrush = BrushFromHex(_theme.FrameBorder, 210),
+                BorderThickness = new Thickness(1.2),
+                Padding = new Thickness(14, 10, 14, 12),
+                Effect = new DropShadowEffect { Color = Colors.Black, BlurRadius = 18, ShadowDepth = 3, Opacity = 0.65 }
+            };
+
+            var root = new StackPanel();
+            var hdr = new Grid { Margin = new Thickness(0, 0, 0, 8), Cursor = Cursors.SizeAll, Background = Brushes.Transparent };
+            hdr.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            hdr.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            hdr.MouseLeftButtonDown += (s, e) => { if (e.ButtonState == MouseButtonState.Pressed) { try { dlg.DragMove(); } catch { } } };
+
+            var hdrTitle = new TextBlock
+            {
+                Text = "Colors — " + label,
+                FontFamily = _appFont,
+                FontSize = 10.0,
+                FontWeight = FontWeights.Bold,
+                Foreground = BrushFromHex(_theme.TitleFg),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            var xBtn = MakeHeaderButton("×", "Cancel", () => dlg.Close());
+            Grid.SetColumn(hdrTitle, 0); Grid.SetColumn(xBtn, 1);
+            hdr.Children.Add(hdrTitle); hdr.Children.Add(xBtn);
+            root.Children.Add(hdr);
+
+            // Main side-by-side body: LEFT = Classic Honeycomb Hex Wheel | RIGHT = Classic MS Paint Spectrum Box + Lum Strip
+            var mainGrid = new Grid { Margin = new Thickness(0, 2, 0, 10) };
+            mainGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(222) });
+            mainGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) });
+            mainGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            // --- LEFT: CLASSIC HONEYCOMB HEXAGONAL WHEEL + GRAYSCALE HONEYCOMB ---
+            var leftBox = new Border
+            {
+                CornerRadius = new CornerRadius(7),
+                BorderThickness = new Thickness(0.9),
+                BorderBrush = BrushFromHex(_theme.FrameBorder, 105),
+                Background = new SolidColorBrush(Color.FromArgb(190, _theme.KbRgb.R, _theme.KbRgb.G, _theme.KbRgb.B)),
+                Padding = new Thickness(6)
+            };
+            var hexCanvas = new Canvas { Width = 208, Height = 206, ClipToBounds = true, Background = Brushes.Transparent };
+            var hexSelectionRing = new Polygon
+            {
+                Stroke = Brushes.White,
+                StrokeThickness = 1.9,
+                Fill = Brushes.Transparent,
+                IsHitTestVisible = false,
+                Visibility = Visibility.Collapsed,
+                Effect = new DropShadowEffect { Color = Colors.Black, BlurRadius = 3, ShadowDepth = 0, Opacity = 0.95 }
+            };
+
+            Action<double, double, double, bool> applyHsl = null;
+
+            Action<double, double, double, string> addHexCell = (cx, cy, rad, cellHex) =>
+            {
+                var pts = new PointCollection();
+                for (int k = 0; k < 6; k++)
+                {
+                    double a = (60.0 * k - 30.0) * Math.PI / 180.0;
+                    pts.Add(new Point(cx + rad * Math.Cos(a), cy + rad * Math.Sin(a)));
+                }
+                string hexCap = cellHex;
+                var poly = new Polygon
+                {
+                    Points = pts,
+                    Fill = BrushFromHex(cellHex),
+                    Stroke = new SolidColorBrush(Color.FromArgb(75, 0, 0, 0)),
+                    StrokeThickness = 0.5,
+                    Cursor = Cursors.Hand,
+                    ToolTip = cellHex
+                };
+                poly.MouseLeftButtonDown += (s, e) =>
+                {
+                    e.Handled = true;
+                    double nh, ns, nl;
+                    HexToHsl(hexCap, out nh, out ns, out nl);
+                    hexSelectionRing.Points = pts.Clone();
+                    hexSelectionRing.Visibility = Visibility.Visible;
+                    if (applyHsl != null) applyHsl(nh, ns, nl, true);
+                };
+                hexCanvas.Children.Add(poly);
+            };
+
+            const int hexRings = 6;
+            const double hexR = 7.9;
+            double hexDx = Math.Sqrt(3.0) * hexR;
+            double hexDy = 1.5 * hexR;
+            double wheelCx = 104.0;
+            double wheelCy = 86.0;
+
+            for (int q = -hexRings; q <= hexRings; q++)
+            {
+                for (int r = -hexRings; r <= hexRings; r++)
+                {
+                    int sCoord = -q - r;
+                    int dist = Math.Max(Math.Abs(q), Math.Max(Math.Abs(r), Math.Abs(sCoord)));
+                    if (dist > hexRings) continue;
+
+                    double px = wheelCx + hexDx * (q + r * 0.5);
+                    double py = wheelCy + hexDy * r;
+                    string cHex;
+                    if (dist == 0)
+                    {
+                        cHex = "#FFFFFF";
+                    }
+                    else
+                    {
+                        double ang = Math.Atan2(py - wheelCy, px - wheelCx) * 180.0 / Math.PI;
+                        double hue = ((ang + 240.0) % 360.0 + 360.0) % 360.0;
+                        double normR = dist / (double)hexRings; // 1/6 .. 1.0
+                        double sat = dist <= 2 ? (0.45 + dist * 0.22) : 0.92;
+                        double lum = normR <= 0.67
+                            ? (0.94 - (normR / 0.67) * 0.44)   // pastel inner -> pure vivid at ring 4
+                            : (0.50 - ((normR - 0.67) / 0.33) * 0.24); // vivid -> rich deep shade outer ring
+                        cHex = HslToHex(hue, sat, lum);
+                    }
+                    addHexCell(px, py, hexR + 0.15, cHex);
+                }
+            }
+
+            // Classic bottom grayscale honeycomb strip (white -> grays -> pure black)
+            string[] grayTop = { "#FFFFFF", "#E5E7EB", "#CBD5E1", "#94A3B8", "#64748B", "#475569", "#1E293B" };
+            string[] grayBot = { "#F3F4F6", "#D1D5DB", "#9CA3AF", "#6B7280", "#4B5563", "#334155", "#000000" };
+            for (int gi = 0; gi < grayTop.Length; gi++)
+                addHexCell(48.0 + gi * hexDx, 180.0, hexR + 0.1, grayTop[gi]);
+            for (int gi = 0; gi < grayBot.Length; gi++)
+                addHexCell(48.0 + hexDx * 0.5 + gi * hexDx, 180.0 + hexDy, hexR + 0.1, grayBot[gi]);
+
+            hexCanvas.Children.Add(hexSelectionRing);
+            leftBox.Child = hexCanvas;
+
+            // --- RIGHT: CLASSIC MS PAINT SPECTRUM BOX (H x S) + VERTICAL LUMINANCE BAR ---
+            var rightBox = new Border
+            {
+                CornerRadius = new CornerRadius(7),
+                BorderThickness = new Thickness(0.9),
+                BorderBrush = BrushFromHex(_theme.FrameBorder, 105),
+                Background = new SolidColorBrush(Color.FromArgb(190, _theme.KbRgb.R, _theme.KbRgb.G, _theme.KbRgb.B)),
+                Padding = new Thickness(8, 7, 8, 7)
+            };
+            var rightStack = new StackPanel();
+            var specRow = new Grid { Margin = new Thickness(0, 0, 0, 8) };
+            specRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            specRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
+            specRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            const int specW = 194;
+            const int specH = 148;
+            var specBmp = new WriteableBitmap(specW, specH, 96, 96, PixelFormats.Bgr32, null);
+            byte[] specBuf = new byte[specW * specH * 4];
+            for (int y = 0; y < specH; y++)
+            {
+                double sv = 1.0 - (y / (double)(specH - 1));
+                for (int x = 0; x < specW; x++)
+                {
+                    double hv = (x / (double)(specW - 1)) * 360.0;
+                    byte r8, g8, b8;
+                    HslToRgbBytes(hv, sv, 0.5, out r8, out g8, out b8);
+                    int idx = (y * specW + x) * 4;
+                    specBuf[idx] = b8; specBuf[idx + 1] = g8; specBuf[idx + 2] = r8; specBuf[idx + 3] = 255;
+                }
+            }
+            specBmp.WritePixels(new Int32Rect(0, 0, specW, specH), specBuf, specW * 4, 0);
+
+            var specCanvas = new Canvas { Width = specW, Height = specH, ClipToBounds = true, Cursor = Cursors.Cross };
+            specCanvas.Children.Add(new Image { Source = specBmp, Width = specW, Height = specH, IsHitTestVisible = false });
+            var crossH1 = new Line { Stroke = Brushes.Black, StrokeThickness = 1.6, IsHitTestVisible = false };
+            var crossV1 = new Line { Stroke = Brushes.Black, StrokeThickness = 1.6, IsHitTestVisible = false };
+            var crossRing = new Ellipse { Width = 7, Height = 7, Stroke = Brushes.White, StrokeThickness = 1.1, IsHitTestVisible = false };
+            specCanvas.Children.Add(crossH1);
+            specCanvas.Children.Add(crossV1);
+            specCanvas.Children.Add(crossRing);
+            var specBorder = new Border
+            {
+                BorderBrush = BrushFromHex(_theme.FrameBorder, 145),
+                BorderThickness = new Thickness(1),
+                Child = specCanvas
+            };
+
+            const int lumW = 18;
+            const int lumH = specH;
+            var lumBmp = new WriteableBitmap(lumW, lumH, 96, 96, PixelFormats.Bgr32, null);
+            var lumCanvas = new Canvas { Width = lumW + 9, Height = lumH, Background = Brushes.Transparent, Cursor = Cursors.SizeNS };
+            var lumImg = new Image { Source = lumBmp, Width = lumW, Height = lumH, IsHitTestVisible = false };
+            var lumFrame = new Border
+            {
+                Width = lumW + 2,
+                Height = lumH + 2,
+                BorderBrush = BrushFromHex(_theme.FrameBorder, 145),
+                BorderThickness = new Thickness(1),
+                Child = lumImg,
+                IsHitTestVisible = false
+            };
+            Canvas.SetLeft(lumFrame, 0);
+            Canvas.SetTop(lumFrame, -1);
+            var lumArrow = new Polygon
+            {
+                Points = new PointCollection(new[] { new Point(0, 4), new Point(7, 0), new Point(7, 8) }),
+                Fill = BrushFromHex(_theme.TitleFg),
+                IsHitTestVisible = false
+            };
+            Canvas.SetLeft(lumArrow, lumW + 2.5);
+            lumCanvas.Children.Add(lumFrame);
+            lumCanvas.Children.Add(lumArrow);
+
+            Grid.SetColumn(specBorder, 0);
+            Grid.SetColumn(lumCanvas, 2);
+            specRow.Children.Add(specBorder);
+            specRow.Children.Add(lumCanvas);
+            rightStack.Children.Add(specRow);
+
+            // Bottom readout row inside right panel: New/Current comparison + Hex + HSL/RGB
+            var infoGrid = new Grid();
+            infoGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            infoGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10) });
+            infoGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            var cmpStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            cmpStack.Children.Add(new TextBlock { Text = "New", FontFamily = _appFont, FontSize = 7.0, Foreground = BrushFromHex(_theme.MutedFg), HorizontalAlignment = HorizontalAlignment.Center });
+            var newSwatch = new Border { Width = 44, Height = 19, Background = BrushFromHex(origHex), BorderBrush = BrushFromHex(_theme.FrameBorder, 145), BorderThickness = new Thickness(1, 1, 1, 0), CornerRadius = new CornerRadius(3, 3, 0, 0) };
+            var oldSwatch = new Border { Width = 44, Height = 19, Background = BrushFromHex(origHex), BorderBrush = BrushFromHex(_theme.FrameBorder, 145), BorderThickness = new Thickness(1, 0, 1, 1), CornerRadius = new CornerRadius(0, 0, 3, 3), Cursor = Cursors.Hand, ToolTip = "Click to restore Current color" };
+            oldSwatch.MouseLeftButtonDown += (s, e) =>
+            {
+                e.Handled = true;
+                double oh, os, ol;
+                HexToHsl(origHex, out oh, out os, out ol);
+                if (applyHsl != null) applyHsl(oh, os, ol, true);
+            };
+            cmpStack.Children.Add(newSwatch);
+            cmpStack.Children.Add(oldSwatch);
+            cmpStack.Children.Add(new TextBlock { Text = "Current", FontFamily = _appFont, FontSize = 7.0, Foreground = BrushFromHex(_theme.MutedFg), HorizontalAlignment = HorizontalAlignment.Center });
+
+            var numStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            var hexRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
+            hexRow.Children.Add(new TextBlock { Text = "Hex:", FontFamily = _appFont, FontSize = 7.7, Foreground = BrushFromHex(_theme.MutedFg), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 5, 0) });
+            var hexBox = new TextBox
+            {
+                Width = 68,
+                Height = 18,
+                FontFamily = new FontFamily("Consolas"),
+                FontSize = 8.4,
+                Padding = new Thickness(3, 1, 3, 1),
+                Background = new SolidColorBrush(Color.FromArgb(230, _theme.FrameRgb.R, _theme.FrameRgb.G, _theme.FrameRgb.B)),
+                Foreground = BrushFromHex(_theme.TitleFg),
+                CaretBrush = BrushFromHex(_theme.TitleFg),
+                BorderBrush = BrushFromHex(_theme.FrameBorder, 140),
+                BorderThickness = new Thickness(0.9),
+                Text = origHex
+            };
+            hexRow.Children.Add(hexBox);
+            numStack.Children.Add(hexRow);
+
+            var hslReadout = new TextBlock { FontFamily = new FontFamily("Consolas"), FontSize = 7.6, Foreground = BrushFromHex(_theme.MutedFg, 220), Margin = new Thickness(0, 1, 0, 1) };
+            var rgbReadout = new TextBlock { FontFamily = new FontFamily("Consolas"), FontSize = 7.6, Foreground = BrushFromHex(_theme.MutedFg, 220) };
+            numStack.Children.Add(hslReadout);
+            numStack.Children.Add(rgbReadout);
+
+            Grid.SetColumn(cmpStack, 0);
+            Grid.SetColumn(numStack, 2);
+            infoGrid.Children.Add(cmpStack);
+            infoGrid.Children.Add(numStack);
+            rightStack.Children.Add(infoGrid);
+            rightBox.Child = rightStack;
+
+            Grid.SetColumn(leftBox, 0);
+            Grid.SetColumn(rightBox, 2);
+            mainGrid.Children.Add(leftBox);
+            mainGrid.Children.Add(rightBox);
+            root.Children.Add(mainGrid);
+
+            bool suppressHexBox = false;
+            Action redrawLumStrip = () =>
+            {
+                byte[] lBuf = new byte[lumW * lumH * 4];
+                for (int y = 0; y < lumH; y++)
+                {
+                    double lv = 1.0 - (y / (double)(lumH - 1));
+                    byte r8, g8, b8;
+                    HslToRgbBytes(curH, curS, lv, out r8, out g8, out b8);
+                    for (int x = 0; x < lumW; x++)
+                    {
+                        int idx = (y * lumW + x) * 4;
+                        lBuf[idx] = b8; lBuf[idx + 1] = g8; lBuf[idx + 2] = r8; lBuf[idx + 3] = 255;
+                    }
+                }
+                lumBmp.WritePixels(new Int32Rect(0, 0, lumW, lumH), lBuf, lumW * 4, 0);
+            };
+
+            applyHsl = (h, s, l, notify) =>
+            {
+                curH = ((h % 360.0) + 360.0) % 360.0;
+                curS = Math.Max(0.0, Math.Min(1.0, s));
+                curL = Math.Max(0.0, Math.Min(1.0, l));
+                byte r8, g8, b8;
+                HslToRgbBytes(curH, curS, curL, out r8, out g8, out b8);
+                selectedHex = RgbToHex(r8, g8, b8);
+
+                double sx = (curH / 360.0) * (specW - 1);
+                double sy = (1.0 - curS) * (specH - 1);
+                crossH1.X1 = sx - 6; crossH1.X2 = sx + 6; crossH1.Y1 = sy; crossH1.Y2 = sy;
+                crossV1.X1 = sx; crossV1.X2 = sx; crossV1.Y1 = sy - 6; crossV1.Y2 = sy + 6;
+                Canvas.SetLeft(crossRing, sx - 3.5);
+                Canvas.SetTop(crossRing, sy - 3.5);
+
+                double ly = (1.0 - curL) * (lumH - 1);
+                Canvas.SetTop(lumArrow, ly - 4.0);
+                redrawLumStrip();
+
+                newSwatch.Background = BrushFromHex(selectedHex);
+                suppressHexBox = true;
+                hexBox.Text = selectedHex;
+                suppressHexBox = false;
+                hslReadout.Text = string.Format("H:{0,3}  S:{1,3}%  L:{2,3}%", (int)Math.Round(curH), (int)Math.Round(curS * 100), (int)Math.Round(curL * 100));
+                rgbReadout.Text = string.Format("R:{0,3}  G:{1,3}  B:{2,3}", r8, g8, b8);
+                if (notify && onLivePreview != null) onLivePreview(selectedHex);
+            };
+
+            bool dragSpec = false;
+            Action<Point> pickSpec = (pt) =>
+            {
+                double x = Math.Max(0, Math.Min(specW - 1, pt.X));
+                double y = Math.Max(0, Math.Min(specH - 1, pt.Y));
+                hexSelectionRing.Visibility = Visibility.Collapsed;
+                applyHsl((x / (specW - 1)) * 360.0, 1.0 - (y / (specH - 1)), curL, true);
+            };
+            specCanvas.MouseLeftButtonDown += (s, e) => { e.Handled = true; dragSpec = true; specCanvas.CaptureMouse(); pickSpec(e.GetPosition(specCanvas)); };
+            specCanvas.MouseMove += (s, e) => { if (dragSpec) pickSpec(e.GetPosition(specCanvas)); };
+            specCanvas.MouseLeftButtonUp += (s, e) => { if (dragSpec) { dragSpec = false; specCanvas.ReleaseMouseCapture(); } };
+
+            bool dragLum = false;
+            Action<Point> pickLum = (pt) =>
+            {
+                double y = Math.Max(0, Math.Min(lumH - 1, pt.Y));
+                applyHsl(curH, curS, 1.0 - (y / (lumH - 1)), true);
+            };
+            lumCanvas.MouseLeftButtonDown += (s, e) => { e.Handled = true; dragLum = true; lumCanvas.CaptureMouse(); pickLum(e.GetPosition(lumCanvas)); };
+            lumCanvas.MouseMove += (s, e) => { if (dragLum) pickLum(e.GetPosition(lumCanvas)); };
+            lumCanvas.MouseLeftButtonUp += (s, e) => { if (dragLum) { dragLum = false; lumCanvas.ReleaseMouseCapture(); } };
+
+            hexBox.TextChanged += (s, e) =>
+            {
+                if (suppressHexBox) return;
+                string raw = (hexBox.Text ?? "").Trim();
+                if (!raw.StartsWith("#")) raw = "#" + raw;
+                if (Regex.IsMatch(raw, "^#[0-9A-Fa-f]{6}$"))
+                {
+                    double nh, ns, nl;
+                    HexToHsl(raw, out nh, out ns, out nl);
+                    applyHsl(nh, ns, nl, true);
+                }
+            };
+
+            // Footer buttons: OK / Cancel
+            var foot = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+            var cancelBtn = new Button
+            {
+                Content = "Cancel",
+                FontFamily = _appFont,
+                FontSize = 8.2,
+                Padding = new Thickness(12, 3, 12, 3),
+                Margin = new Thickness(0, 0, 6, 0),
+                Background = new SolidColorBrush(Color.FromArgb(185, _theme.KbRgb.R, _theme.KbRgb.G, _theme.KbRgb.B)),
+                Foreground = BrushFromHex(_theme.MutedFg, 225),
+                BorderBrush = BrushFromHex(_theme.FrameBorder, 115),
+                BorderThickness = new Thickness(0.9),
+                Cursor = Cursors.Hand
+            };
+            var okBtn = new Button
+            {
+                Content = "OK",
+                FontFamily = _appFont,
+                FontSize = 8.2,
+                FontWeight = FontWeights.Bold,
+                Padding = new Thickness(16, 3, 16, 3),
+                Background = BrushFromHex(_theme.CtrlBadgeBg, 235),
+                Foreground = BrushFromHex(_theme.CtrlBadgeFg),
+                BorderBrush = BrushFromHex(_theme.CtrlBorder, 200),
+                BorderThickness = new Thickness(1.0),
+                Cursor = Cursors.Hand
+            };
+            cancelBtn.Click += (s, e) => { accepted = false; dlg.Close(); };
+            okBtn.Click += (s, e) => { accepted = true; dlg.Close(); };
+            foot.Children.Add(cancelBtn);
+            foot.Children.Add(okBtn);
+            root.Children.Add(foot);
+
+            applyHsl(curH, curS, curL, false);
+            outer.Child = root;
+            dlg.Content = outer;
+            dlg.KeyDown += (s, e) => { if (e.Key == Key.Escape) { accepted = false; dlg.Close(); } else if (e.Key == Key.Enter) { accepted = true; dlg.Close(); } };
+            dlg.ShowDialog();
+
+            if (!accepted)
+            {
+                if (onLivePreview != null) onLivePreview(origHex);
+                return null;
+            }
+            return selectedHex;
         }
 
         private void UpdateTwistHomeButtons()
@@ -5013,11 +5492,12 @@ namespace KeyHUD
             string customHex = GetDevHex(devKey, null);
             if (!string.IsNullOrEmpty(customHex))
             {
-                double h = HexToHue(customHex);
-                bgHex = HslToHex(h, 0.34, 0.14);
+                double h, s, l;
+                HexToHsl(customHex, out h, out s, out l);
+                bgHex = HslToHex(h, Math.Min(0.88, s * 0.80), Math.Max(0.05, Math.Min(0.34, l * 0.30)));
                 bdHex = customHex;
-                badgeBgHex = HslToHex(h, 0.38, 0.20);
-                badgeFgHex = HslToHex(h, 0.45, 0.78);
+                badgeBgHex = HslToHex(h, Math.Min(0.92, s * 0.86), Math.Max(0.08, Math.Min(0.42, l * 0.44)));
+                badgeFgHex = HslToHex(h, Math.Min(0.88, s * 0.90), Math.Max(0.68, Math.Min(0.95, l + 0.30)));
             }
         }
 
@@ -10083,10 +10563,37 @@ namespace KeyHUD
                 double cLit = rowDef.Item4;
 
                 var cGrid = new Grid { Margin = new Thickness(0, 1.5, 0, 1.5) };
-                cGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(88) });
+                cGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
+                cGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(82) });
                 cGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(18) });
                 cGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 cGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+                // Tiny left-hand Hue/Contrast Intensity toggle box (◐)
+                var intensityIcon = new TextBlock
+                {
+                    Text = "◐",
+                    FontFamily = _appFont,
+                    FontSize = 8.2,
+                    Foreground = BrushFromHex(_theme.MutedFg, 195),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(0, -0.8, 0, 0)
+                };
+                var intensityBtn = new Border
+                {
+                    Width = 12,
+                    Height = 12,
+                    CornerRadius = new CornerRadius(2.5),
+                    BorderThickness = new Thickness(0.8),
+                    BorderBrush = BrushFromHex(_theme.FrameBorder, 105),
+                    Background = new SolidColorBrush(Color.FromArgb(145, _theme.KbRgb.R, _theme.KbRgb.G, _theme.KbRgb.B)),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    HorizontalAlignment = HorizontalAlignment.Left,
+                    Cursor = Cursors.Hand,
+                    ToolTip = "Toggle Saturation & Contrast / Intensity sliders for " + cLabel,
+                    Child = intensityIcon
+                };
 
                 var lbl = new TextBlock
                 {
@@ -10098,12 +10605,14 @@ namespace KeyHUD
                 };
                 var swatch = new Border
                 {
-                    Width = 12,
-                    Height = 12,
+                    Width = 13,
+                    Height = 13,
                     CornerRadius = new CornerRadius(2.5),
-                    BorderThickness = new Thickness(0.8),
-                    BorderBrush = BrushFromHex("#FFFFFF", 130),
-                    VerticalAlignment = VerticalAlignment.Center
+                    BorderThickness = new Thickness(0.9),
+                    BorderBrush = BrushFromHex("#FFFFFF", 145),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Cursor = Cursors.Hand,
+                    ToolTip = "Double-click to open Honeycomb + Classic Color Picker for " + cLabel
                 };
                 var hueBg = new Border
                 {
@@ -10140,8 +10649,28 @@ namespace KeyHUD
                     ToolTip = "Reset " + cLabel + " to theme default"
                 };
 
-                bool suppressSlider = false;
-                Action syncSwatch = () =>
+                // Collapsible inline Intensity / Contrast drawer (Saturation + Luminance/Intensity sliders)
+                var intensityDrawer = new Grid
+                {
+                    Margin = new Thickness(16, 1, 16, 3),
+                    Visibility = Visibility.Collapsed
+                };
+                intensityDrawer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                intensityDrawer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                intensityDrawer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
+                intensityDrawer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                intensityDrawer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+                var satSlider = new Slider { Minimum = 0.0, Maximum = 1.0, Value = cSat, SmallChange = 0.05, LargeChange = 0.1, VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand };
+                var lumSlider = new Slider { Minimum = 0.04, Maximum = 0.96, Value = cLit, SmallChange = 0.04, LargeChange = 0.1, VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand };
+                var satLbl = new TextBlock { Text = "Sat", FontFamily = _appFont, FontSize = 6.9, Foreground = BrushFromHex(_theme.MutedFg, 195), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) };
+                var lumLbl = new TextBlock { Text = "Int", FontFamily = _appFont, FontSize = 6.9, Foreground = BrushFromHex(_theme.MutedFg, 195), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) };
+                Grid.SetColumn(satLbl, 0); Grid.SetColumn(satSlider, 1);
+                Grid.SetColumn(lumLbl, 3); Grid.SetColumn(lumSlider, 4);
+                intensityDrawer.Children.Add(satLbl); intensityDrawer.Children.Add(satSlider);
+                intensityDrawer.Children.Add(lumLbl); intensityDrawer.Children.Add(lumSlider);
+
+                Func<string> resolveCurrentHex = () =>
                 {
                     string curHex = GetDevHex(cKey, null);
                     if (string.IsNullOrEmpty(curHex))
@@ -10157,41 +10686,116 @@ namespace KeyHUD
                         else if (cKey == "PlayBar") curHex = "#38BDF8";
                         else curHex = _theme.KbBorder;
                     }
+                    return curHex;
+                };
+
+                bool suppressSlider = false;
+                double rowSat = cSat;
+                double rowLit = cLit;
+                Action syncSwatch = () =>
+                {
+                    string curHex = resolveCurrentHex();
+                    double rh, rs, rl;
+                    HexToHsl(curHex, out rh, out rs, out rl);
+                    rowSat = rs;
+                    rowLit = rl;
                     swatch.Background = BrushFromHex(curHex);
                     suppressSlider = true;
-                    hueSlider.Value = HexToHue(curHex);
+                    hueSlider.Value = rh;
+                    satSlider.Value = Math.Max(0.0, Math.Min(1.0, rs));
+                    lumSlider.Value = Math.Max(0.04, Math.Min(0.96, rl));
                     suppressSlider = false;
                 };
                 syncSwatch();
                 devSwatchRefs.Add(syncSwatch);
 
+                intensityBtn.MouseLeftButtonDown += (s, e) =>
+                {
+                    e.Handled = true;
+                    bool open = (intensityDrawer.Visibility != Visibility.Visible);
+                    intensityDrawer.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+                    intensityBtn.BorderBrush = open ? BrushFromHex(_theme.CtrlBorder, 230) : BrushFromHex(_theme.FrameBorder, 105);
+                    intensityIcon.Foreground = open ? BrushFromHex(_theme.CtrlBadgeFg) : BrushFromHex(_theme.MutedFg, 195);
+                };
+
+                swatch.MouseLeftButtonDown += (s, e) =>
+                {
+                    if (e.ClickCount >= 2)
+                    {
+                        e.Handled = true;
+                        bool hadOverride = _devColorOverrides.ContainsKey(cKey);
+                        string prevOverride = hadOverride ? _devColorOverrides[cKey] : null;
+                        string startHex = resolveCurrentHex();
+                        string picked = ShowDevColorPickerDialog(dlg, cLabel, startHex, liveHex =>
+                        {
+                            _devColorOverrides[cKey] = liveHex;
+                            swatch.Background = BrushFromHex(liveHex);
+                            ApplyTheme();
+                        });
+                        if (!string.IsNullOrEmpty(picked))
+                        {
+                            _devColorOverrides[cKey] = picked;
+                            syncSwatch();
+                            ApplyTheme();
+                            MarkUnsavedEdits();
+                        }
+                        else
+                        {
+                            if (hadOverride && !string.IsNullOrEmpty(prevOverride)) _devColorOverrides[cKey] = prevOverride;
+                            else _devColorOverrides.Remove(cKey);
+                            syncSwatch();
+                            ApplyTheme();
+                        }
+                    }
+                };
+
                 hueSlider.ValueChanged += (s, e) =>
                 {
                     if (suppressSlider) return;
-                    string newHex = HslToHex(hueSlider.Value, cSat, cLit);
+                    double useS = rowSat < 0.05 ? cSat : rowSat;
+                    double useL = (rowLit < 0.04 || rowLit > 0.96) ? cLit : rowLit;
+                    string newHex = HslToHex(hueSlider.Value, useS, useL);
                     _devColorOverrides[cKey] = newHex;
                     swatch.Background = BrushFromHex(newHex);
                     ApplyTheme();
+                    MarkUnsavedEdits();
                 };
-                hueSlider.PreviewMouseUp += (s, e) => SaveUiState();
+
+                Action applyIntensityChange = () =>
+                {
+                    if (suppressSlider) return;
+                    rowSat = satSlider.Value;
+                    rowLit = lumSlider.Value;
+                    string newHex = HslToHex(hueSlider.Value, rowSat, rowLit);
+                    _devColorOverrides[cKey] = newHex;
+                    swatch.Background = BrushFromHex(newHex);
+                    ApplyTheme();
+                    MarkUnsavedEdits();
+                };
+                satSlider.ValueChanged += (s, e) => applyIntensityChange();
+                lumSlider.ValueChanged += (s, e) => applyIntensityChange();
+
                 rstOne.MouseLeftButtonDown += (s, e) =>
                 {
                     e.Handled = true;
                     _devColorOverrides.Remove(cKey);
                     syncSwatch();
                     ApplyTheme();
-                    SaveUiState();
+                    MarkUnsavedEdits();
                 };
 
-                Grid.SetColumn(lbl, 0);
-                Grid.SetColumn(swatch, 1);
-                Grid.SetColumn(sliderOverlay, 2);
-                Grid.SetColumn(rstOne, 3);
+                Grid.SetColumn(intensityBtn, 0);
+                Grid.SetColumn(lbl, 1);
+                Grid.SetColumn(swatch, 2);
+                Grid.SetColumn(sliderOverlay, 3);
+                Grid.SetColumn(rstOne, 4);
+                cGrid.Children.Add(intensityBtn);
                 cGrid.Children.Add(lbl);
                 cGrid.Children.Add(swatch);
                 cGrid.Children.Add(sliderOverlay);
                 cGrid.Children.Add(rstOne);
                 devPanelStack.Children.Add(cGrid);
+                devPanelStack.Children.Add(intensityDrawer);
             }
 
             var resetAllColorsBtn = new Button
@@ -10214,7 +10818,7 @@ namespace KeyHUD
                 _devColorOverrides.Clear();
                 foreach (var act in devSwatchRefs) act();
                 ApplyTheme();
-                SaveUiState();
+                MarkUnsavedEdits();
             };
             devPanelStack.Children.Add(resetAllColorsBtn);
 
@@ -10871,6 +11475,7 @@ namespace KeyHUD
                 _devModeUnlocked = false;
                 _devPanelExpanded = false;
                 _devColorOverrides.Clear();
+                _savedDevColorOverrides.Clear();
                 _twistShuffleBtnEnabled = false;
                 _twistCrtEnabled = false;
                 _twistCrtActive = false;
@@ -11880,10 +12485,15 @@ namespace KeyHUD
                     if (map != null)
                     {
                         _devColorOverrides.Clear();
+                        _savedDevColorOverrides.Clear();
                         foreach (var kv in map)
                         {
                             string hv = Convert.ToString(kv.Value);
-                            if (!string.IsNullOrWhiteSpace(hv)) _devColorOverrides[kv.Key] = hv;
+                            if (!string.IsNullOrWhiteSpace(hv))
+                            {
+                                _devColorOverrides[kv.Key] = hv;
+                                _savedDevColorOverrides[kv.Key] = hv;
+                            }
                         }
                     }
                 }
@@ -11970,7 +12580,7 @@ namespace KeyHUD
                     { "ClassicKbKeycaps", _classicKbKeycaps },
                     { "DevModeUnlocked", _devModeUnlocked },
                     { "DevPanelExpanded", _devPanelExpanded },
-                    { "DevColorOverrides", _devColorOverrides },
+                    { "DevColorOverrides", _savedDevColorOverrides },
                     { "TwistShuffleBtnEnabled", _twistShuffleBtnEnabled },
                     { "TwistCrtEnabled", _twistCrtEnabled },
                     { "TwistCrtActive", _twistCrtActive },

@@ -31,7 +31,7 @@ A lightweight, **100% standalone** transparent Windows soundboard & live keybind
 
 ## Quick Start (Download)
 
-1. Download **`KeyHUD`** from **[itch.io](https://cherrycokefan.itch.io/key-hud)** *(Pay What You Want — free or optional tip!)* or grab **`KeyHUD-v1.0.0-win-x64.zip`** from the [GitHub Releases](../../releases) page, and extract the folder anywhere (e.g., `Desktop\KeyHUD`).
+1. Download **`KeyHUD`** from **[itch.io](https://cherrycokefan.itch.io/key-hud)** *(Pay What You Want — free or optional tip!)* or grab **`KeyHUD-v1.1.0-win-x64.zip`** from the [GitHub Releases](../../releases) page, and extract the folder anywhere (e.g., `Desktop\KeyHUD`).
 2. Run **`KeyHUD.exe`**.
    > **Windows SmartScreen / Antivirus note:** Because the executable is unsigned and uses Windows' global hotkey hook (`SetWindowsHookEx`) so macros work inside fullscreen games, SmartScreen or heuristic antivirus shields (like Bitdefender Advanced Threat Defense) may show a false positive on first run. Click **More info → Run anyway** (or add an exception), or inspect & compile directly from the clean C# source below in 1 second via `.\build.ps1`.
 3. **Drag & drop** `.mp3` / `.wav` / `.m4a` / `.flac` clips straight onto the window — Key HUD auto-assigns conflict-free macros and icons immediately.
