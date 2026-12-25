@@ -20,6 +20,7 @@ namespace KeyHUD
         public int[] Hotkeys;
         public string HotkeySequence;
         public double Volume = 1.0;
+        public double DoubleClickLengthSec = 0.0; // 0 = full length; >0 = saved double-click duration cap in seconds
     }
 
     public class SoundTab
@@ -464,7 +465,8 @@ namespace KeyHUD
                                     Path = sObj.ContainsKey("path") ? Convert.ToString(sObj["path"]).Replace('\\', '/') : "",
                                     Hotkeys = sObj.ContainsKey("hotkeys") ? ToIntArray(sObj["hotkeys"]) : new int[0],
                                     HotkeySequence = sObj.ContainsKey("hotkeySequence") ? Convert.ToString(sObj["hotkeySequence"]) : "",
-                                    Volume = sObj.ContainsKey("volume") ? Math.Max(0.1, Math.Min(2.0, Convert.ToDouble(sObj["volume"]))) : 1.0
+                                    Volume = sObj.ContainsKey("volume") ? Math.Max(0.0, Math.Min(3.0, Convert.ToDouble(sObj["volume"]))) : 1.0,
+                                    DoubleClickLengthSec = sObj.ContainsKey("doubleClickLengthSec") ? Math.Max(0.0, Math.Min(600.0, Convert.ToDouble(sObj["doubleClickLengthSec"]))) : 0.0
                                 };
                                 if (se.Id >= data.NextSoundId) data.NextSoundId = se.Id + 1;
                                 tab.Sounds.Add(se);
@@ -499,7 +501,8 @@ namespace KeyHUD
                         { "path", (s.Path ?? "").Replace('\\', '/') },
                         { "hotkeys", (s.Hotkeys ?? new int[0]).Cast<object>().ToArray() },
                         { "hotkeySequence", s.HotkeySequence ?? "" },
-                        { "volume", Math.Round(s.Volume, 2) }
+                        { "volume", Math.Round(s.Volume, 2) },
+                        { "doubleClickLengthSec", Math.Round(Math.Max(0.0, s.DoubleClickLengthSec), 2) }
                     }).Cast<object>().ToArray() }
                 }).Cast<object>().ToArray() }
             };
@@ -777,7 +780,22 @@ namespace KeyHUD
                 var found = t.Sounds.FirstOrDefault(s => s.Id == soundId);
                 if (found != null)
                 {
-                    found.Volume = Math.Max(0.1, Math.Min(2.0, volume));
+                    found.Volume = Math.Max(0.0, Math.Min(3.0, volume));
+                    if (persist) Save(data);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public static bool SetSoundDoubleClickLength(SoundboardData data, int soundId, double seconds, bool persist = true)
+        {
+            foreach (var t in data.Tabs)
+            {
+                var found = t.Sounds.FirstOrDefault(s => s.Id == soundId);
+                if (found != null)
+                {
+                    found.DoubleClickLengthSec = seconds <= 0.05 ? 0.0 : Math.Max(0.1, Math.Min(600.0, seconds));
                     if (persist) Save(data);
                     return true;
                 }
