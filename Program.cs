@@ -1013,6 +1013,7 @@ namespace KeyHUD
             SetupWatchersAndHooks();
             Loaded += (s, e) => Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(SnugStartupHeight));
             if (showBootIntro && !_skipBootIntro) StartInPlaceBootIntro();
+            else Loaded += (s, e) => Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(StartPostLoadBackgroundFx));
 
             PreviewMouseWheel += (s, e) =>
             {
@@ -3043,6 +3044,7 @@ namespace KeyHUD
             _shellGrid.Children.Add(_bootOverlay);
 
             _bootSw = new Stopwatch();
+            bool postFxStarted = false;
             _bootTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
             _bootTimer.Tick += (s, e) =>
             {
@@ -3084,6 +3086,11 @@ namespace KeyHUD
 
                 if (t >= holdCompleteUntilSec)
                 {
+                    if (!postFxStarted)
+                    {
+                        postFxStarted = true;
+                        StartPostLoadBackgroundFx();
+                    }
                     double xf = Math.Min(1.0, (t - holdCompleteUntilSec) / crossfadeDurSec);
                     double ease = xf * xf * (3.0 - 2.0 * xf);
                     if (_bootOverlay != null) _bootOverlay.Opacity = Math.Max(0.0, 1.0 - ease);
@@ -3100,7 +3107,6 @@ namespace KeyHUD
                         _mainHudGrid.Opacity = 1.0;
                         _mainHudGrid.IsHitTestVisible = true;
                         _isBooting = false;
-                        StartPostLoadBackgroundFx();
                     }
                 }
             };
@@ -3207,12 +3213,42 @@ namespace KeyHUD
             };
             scanBrush.Freeze();
 
+            var skinnyGrad = new LinearGradientBrush
+            {
+                StartPoint = new Point(0, 0.5),
+                EndPoint = new Point(1, 0.5)
+            };
+            skinnyGrad.GradientStops.Add(new GradientStop(Color.FromArgb(0, 37, 99, 235), 0.0));
+            skinnyGrad.GradientStops.Add(new GradientStop(Color.FromArgb(115, 56, 189, 248), 0.45));
+            skinnyGrad.GradientStops.Add(new GradientStop(Color.FromArgb(180, 186, 230, 253), 0.78));
+            skinnyGrad.GradientStops.Add(new GradientStop(Color.FromArgb(0, 224, 242, 254), 1.0));
+            skinnyGrad.Freeze();
+
+            const double skinnyW = 15.0;
+            const double mainOffsetX = 94.0;
             var sweepGroup = new Canvas
             {
-                Width = barW + 46.0,
+                Width = mainOffsetX + barW + 14.0,
                 Height = overscanH,
                 IsHitTestVisible = false
             };
+
+            // Additional skinny optical satellite band further out to the left
+            var skinnyBand = new Rectangle
+            {
+                Width = skinnyW,
+                Height = overscanH,
+                Fill = skinnyGrad,
+                Effect = new DropShadowEffect { Color = Color.FromRgb(56, 189, 248), BlurRadius = 9, ShadowDepth = 0, Opacity = 0.75 }
+            };
+            Canvas.SetLeft(skinnyBand, 0);
+            var skinnyScan = new Rectangle
+            {
+                Width = skinnyW,
+                Height = overscanH,
+                Fill = scanBrush
+            };
+            Canvas.SetLeft(skinnyScan, 0);
 
             // Trailing phosphor echo bar (gives classic 90s CRT persistence depth)
             var echoBar = new Rectangle
@@ -3221,7 +3257,7 @@ namespace KeyHUD
                 Height = overscanH,
                 Fill = echoGrad
             };
-            Canvas.SetLeft(echoBar, 0);
+            Canvas.SetLeft(echoBar, mainOffsetX - 32.0);
 
             // Main wide reflective sweep body
             var slideBar = new Rectangle
@@ -3230,7 +3266,7 @@ namespace KeyHUD
                 Height = overscanH,
                 Fill = shimmerGrad
             };
-            Canvas.SetLeft(slideBar, 32.0);
+            Canvas.SetLeft(slideBar, mainOffsetX);
 
             // Fine CRT scanlines baked onto the sweep body
             var scanBar = new Rectangle
@@ -3239,7 +3275,7 @@ namespace KeyHUD
                 Height = overscanH,
                 Fill = scanBrush
             };
-            Canvas.SetLeft(scanBar, 32.0);
+            Canvas.SetLeft(scanBar, mainOffsetX);
 
             // Crisp luminous optical leading edge beam
             var leadStrip = new Rectangle
@@ -3249,14 +3285,19 @@ namespace KeyHUD
                 Fill = leadGrad,
                 Effect = new DropShadowEffect { Color = Color.FromRgb(56, 189, 248), BlurRadius = 15, ShadowDepth = 0, Opacity = 0.90 }
             };
-            Canvas.SetLeft(leadStrip, 32.0 + barW - 11.0);
+            Canvas.SetLeft(leadStrip, mainOffsetX + barW - 11.0);
 
+            sweepGroup.Children.Add(skinnyBand);
+            sweepGroup.Children.Add(skinnyScan);
             sweepGroup.Children.Add(echoBar);
             sweepGroup.Children.Add(slideBar);
             sweepGroup.Children.Add(scanBar);
             sweepGroup.Children.Add(leadStrip);
 
-            var slideX = new TranslateTransform(-(barW + 70.0), -22.0);
+            double totalBandW = mainOffsetX + barW + 20.0;
+            double startX = -(mainOffsetX + barW * 0.82);
+            double endX = hostW + 75.0;
+            var slideX = new TranslateTransform(startX, -22.0);
             var slant = new SkewTransform(-10.0, 0.0);
             var xfGroup = new TransformGroup();
             xfGroup.Children.Add(slant);
@@ -3269,9 +3310,7 @@ namespace KeyHUD
             // Insert strictly BEHIND _mainHudGrid so the retro optical sweep shimmers cleanly behind the HUD
             _shellGrid.Children.Insert(0, fxHost);
 
-            const double totalDurSec = 1.65;
-            double startX = -(barW + 75.0);
-            double endX = hostW + 65.0;
+            const double totalDurSec = 2.55;
 
             var fxSw = Stopwatch.StartNew();
             var fxTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
@@ -3292,17 +3331,18 @@ namespace KeyHUD
                 slideX.X = startX + (endX - startX) * ease;
 
                 // Live animated optical shimmer ripple across the bar's internal blue light bands
-                double pulse1 = 0.5 + 0.5 * Math.Sin(t * 14.0);
-                double pulse2 = 0.5 + 0.5 * Math.Sin(t * 9.5 + 1.4);
+                double pulse1 = 0.5 + 0.5 * Math.Sin(t * 11.5);
+                double pulse2 = 0.5 + 0.5 * Math.Sin(t * 7.8 + 1.4);
                 gs2.Offset = 0.50 + 0.09 * pulse1;
                 gs3.Offset = 0.74 + 0.06 * pulse2;
                 gs2.Color = Color.FromArgb((byte)(82 + (int)(40 * pulse1)), 59, 130, 246);
                 gs4.Color = Color.FromArgb((byte)(158 + (int)(68 * pulse2)), 224, 242, 254);
                 leadStrip.Opacity = 0.78 + 0.22 * pulse1;
+                skinnyBand.Opacity = 0.72 + 0.28 * pulse2;
 
                 double alpha = 1.0;
-                if (p < 0.12) alpha = p / 0.12;
-                else if (p > 0.76) alpha = Math.Max(0.0, (1.0 - p) / 0.24);
+                if (p < 0.08) alpha = p / 0.08;
+                else if (p > 0.80) alpha = Math.Max(0.0, (1.0 - p) / 0.20);
                 fxHost.Opacity = alpha;
             };
             fxTimer.Start();
