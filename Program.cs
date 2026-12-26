@@ -494,6 +494,132 @@ namespace KeyHUD
         [DllImport("user32.dll", SetLastError = true)]
         private static extern bool DestroyIcon(IntPtr hIcon);
 
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetForegroundWindow();
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+        private static string NormalizeAppExeName(string raw)
+        {
+            string s = (raw ?? "").Trim();
+            if (string.IsNullOrEmpty(s)) return "";
+            try
+            {
+                if (s.Contains("\\") || s.Contains("/"))
+                    s = System.IO.Path.GetFileName(s);
+            }
+            catch { }
+            s = s.Trim();
+            if (string.IsNullOrEmpty(s)) return "";
+            if (!s.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                s += ".exe";
+            return s.ToLowerInvariant();
+        }
+
+        private static string GetForegroundProcessExeName()
+        {
+            try
+            {
+                IntPtr fg = GetForegroundWindow();
+                if (fg == IntPtr.Zero) return "";
+                uint pid = 0;
+                GetWindowThreadProcessId(fg, out pid);
+                if (pid == 0) return "";
+                using (var proc = Process.GetProcessById((int)pid))
+                {
+                    if (proc != null && !string.IsNullOrWhiteSpace(proc.ProcessName))
+                        return NormalizeAppExeName(proc.ProcessName);
+                }
+            }
+            catch { }
+            return "";
+        }
+
+        private static List<Tuple<string, string>> GetRunningDesktopApps()
+        {
+            var seen = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                int myPid = Process.GetCurrentProcess().Id;
+                foreach (var p in Process.GetProcesses())
+                {
+                    try
+                    {
+                        if (p.Id == myPid) continue;
+                        if (p.MainWindowHandle == IntPtr.Zero) continue;
+                        string title = (p.MainWindowTitle ?? "").Trim();
+                        if (string.IsNullOrEmpty(title)) continue;
+                        string exe = NormalizeAppExeName(p.ProcessName);
+                        if (string.IsNullOrEmpty(exe) || exe == "keyhud.exe" || exe == "explorer.exe" && title == "Program Manager") continue;
+                        if (!seen.ContainsKey(exe))
+                        {
+                            string shortTitle = title.Length > 34 ? (title.Substring(0, 32) + "…") : title;
+                            seen[exe] = exe + "  —  " + shortTitle;
+                        }
+                    }
+                    catch { }
+                    finally { try { p.Dispose(); } catch { } }
+                }
+            }
+            catch { }
+            return seen.OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
+                .Select(kv => Tuple.Create(kv.Key, kv.Value))
+                .ToList();
+        }
+
+        private bool IsHudFocusedOrPinned()
+        {
+            try
+            {
+                if (Keyboard.FocusedElement is TextBoxBase)
+                    return false;
+
+                IntPtr hwnd = new WindowInteropHelper(this).Handle;
+                bool hudVisible = IsVisible && WindowState != WindowState.Minimized;
+                bool hudFocused = hudVisible && (IsActive || (hwnd != IntPtr.Zero && GetForegroundWindow() == hwnd));
+                bool hudPinned = false;
+                if (hudVisible)
+                {
+                    if (_isPinned || Topmost)
+                    {
+                        hudPinned = true;
+                    }
+                    else if (hwnd != IntPtr.Zero)
+                    {
+                        // Detects external DeskPins-style pinning apps (WS_EX_TOPMOST)
+                        const int GWL_EXSTYLE = -20;
+                        const int WS_EX_TOPMOST = 0x00000008;
+                        if ((GetWindowLong(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0)
+                            hudPinned = true;
+                    }
+                }
+
+                // VPN-style Split-Tunnel App Trigger Filter:
+                // 0 = Normal (focused or pinned only)
+                // 1 = Allow List (triggers when HUD is focused/pinned OR foreground app is in _allowedApps, even if HUD isn't up)
+                // 2 = Reverse Split-Tunnel Block List (triggers everywhere EXCEPT apps in _blockedApps, even if HUD isn't up)
+                if (_appFilterMode == 1)
+                {
+                    if (hudFocused || hudPinned) return true;
+                    string fgExe = GetForegroundProcessExeName();
+                    return !string.IsNullOrEmpty(fgExe) && _allowedApps.Contains(fgExe);
+                }
+                if (_appFilterMode == 2)
+                {
+                    if (hudFocused) return true;
+                    string fgExe = GetForegroundProcessExeName();
+                    if (!string.IsNullOrEmpty(fgExe) && _blockedApps.Contains(fgExe))
+                        return false;
+                    return true;
+                }
+
+                return hudFocused || hudPinned;
+            }
+            catch { }
+            return false;
+        }
+
         private static BitmapFrame PickIcoFrame(IList<BitmapFrame> frames, int targetPx)
         {
             if (frames == null || frames.Count == 0) return null;
@@ -594,6 +720,13 @@ namespace KeyHUD
         private bool _devPanelExpanded = false;
         private readonly Dictionary<string, string> _devColorOverrides = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, string> _savedDevColorOverrides = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        // Developer Mode Split-Tunnel App Trigger Filter: 0=Normal (focused/pinned), 1=Allow List, 2=Reverse Split-Tunnel (Block List)
+        private int _appFilterMode = 0;
+        private int _savedAppFilterMode = 0;
+        private readonly HashSet<string> _allowedApps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _savedAllowedApps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _blockedApps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _savedBlockedApps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private bool _twistShuffleBtnEnabled = false;
         private bool _twistCrtEnabled = false;
         private bool _twistRainbowEnabled = false;
@@ -3017,39 +3150,128 @@ namespace KeyHUD
                 Clip = new RectangleGeometry(new Rect(0, 0, hostW, hostH), 9, 9)
             };
 
-            double barW = Math.Max(110.0, hostW * 0.28);
-            var barFill = new SolidColorBrush(Color.FromArgb(72, 56, 189, 248)); // Flat light blue (#38BDF8)
-            barFill.Freeze();
-            var leadFill = new SolidColorBrush(Color.FromArgb(165, 125, 211, 252)); // Crisp #7DD3FC leading edge
-            leadFill.Freeze();
+            // 1995 Ghost in the Shell retro-leaning optical CRT reflective sweep (Blue edition):
+            // Wide, substantial royal-blue / cyber-sky sheen with animated shimmer bands,
+            // cobalt echo trail, subtle CRT scanlines, and glowing ice-blue leading beam.
+            double barW = Math.Max(195.0, hostW * 0.44);
+            double overscanH = hostH + 44.0;
 
+            var shimmerGrad = new LinearGradientBrush
+            {
+                StartPoint = new Point(0, 0.35),
+                EndPoint = new Point(1, 0.65)
+            };
+            var gs0 = new GradientStop(Color.FromArgb(0, 29, 78, 216), 0.00);    // transparent deep cobalt tail
+            var gs1 = new GradientStop(Color.FromArgb(52, 37, 99, 235), 0.28);   // retro royal blue
+            var gs2 = new GradientStop(Color.FromArgb(98, 59, 130, 246), 0.56);  // mid shimmer sapphire band
+            var gs3 = new GradientStop(Color.FromArgb(138, 56, 189, 248), 0.78); // luminous sky-blue optical core
+            var gs4 = new GradientStop(Color.FromArgb(182, 224, 242, 254), 0.93);// bright pale ice-blue specular glint
+            var gs5 = new GradientStop(Color.FromArgb(0, 224, 242, 254), 1.00);
+            shimmerGrad.GradientStops.Add(gs0);
+            shimmerGrad.GradientStops.Add(gs1);
+            shimmerGrad.GradientStops.Add(gs2);
+            shimmerGrad.GradientStops.Add(gs3);
+            shimmerGrad.GradientStops.Add(gs4);
+            shimmerGrad.GradientStops.Add(gs5);
+
+            var echoGrad = new LinearGradientBrush
+            {
+                StartPoint = new Point(0, 0.5),
+                EndPoint = new Point(1, 0.5)
+            };
+            echoGrad.GradientStops.Add(new GradientStop(Color.FromArgb(0, 30, 64, 175), 0.0));
+            echoGrad.GradientStops.Add(new GradientStop(Color.FromArgb(58, 59, 130, 246), 0.65));
+            echoGrad.GradientStops.Add(new GradientStop(Color.FromArgb(0, 56, 189, 248), 1.0));
+            echoGrad.Freeze();
+
+            var leadGrad = new LinearGradientBrush
+            {
+                StartPoint = new Point(0, 0.5),
+                EndPoint = new Point(1, 0.5)
+            };
+            leadGrad.GradientStops.Add(new GradientStop(Color.FromArgb(24, 56, 189, 248), 0.0));
+            leadGrad.GradientStops.Add(new GradientStop(Color.FromArgb(225, 186, 230, 253), 0.55));
+            leadGrad.GradientStops.Add(new GradientStop(Color.FromArgb(245, 240, 249, 255), 0.85));
+            leadGrad.GradientStops.Add(new GradientStop(Color.FromArgb(0, 240, 249, 255), 1.0));
+            leadGrad.Freeze();
+
+            // Subtle retro CRT horizontal phosphor scanlines across the sweep
+            var scanGroup = new DrawingGroup();
+            scanGroup.Children.Add(new GeometryDrawing(Brushes.Transparent, null, new RectangleGeometry(new Rect(0, 0, 4, 3))));
+            scanGroup.Children.Add(new GeometryDrawing(new SolidColorBrush(Color.FromArgb(62, 4, 10, 26)), null, new RectangleGeometry(new Rect(0, 2, 4, 1))));
+            var scanBrush = new DrawingBrush(scanGroup)
+            {
+                TileMode = TileMode.Tile,
+                Viewport = new Rect(0, 0, 4, 3),
+                ViewportUnits = BrushMappingMode.Absolute
+            };
+            scanBrush.Freeze();
+
+            var sweepGroup = new Canvas
+            {
+                Width = barW + 46.0,
+                Height = overscanH,
+                IsHitTestVisible = false
+            };
+
+            // Trailing phosphor echo bar (gives classic 90s CRT persistence depth)
+            var echoBar = new Rectangle
+            {
+                Width = barW * 0.42,
+                Height = overscanH,
+                Fill = echoGrad
+            };
+            Canvas.SetLeft(echoBar, 0);
+
+            // Main wide reflective sweep body
             var slideBar = new Rectangle
             {
                 Width = barW,
-                Height = hostH,
-                Fill = barFill
+                Height = overscanH,
+                Fill = shimmerGrad
             };
+            Canvas.SetLeft(slideBar, 32.0);
+
+            // Fine CRT scanlines baked onto the sweep body
+            var scanBar = new Rectangle
+            {
+                Width = barW,
+                Height = overscanH,
+                Fill = scanBrush
+            };
+            Canvas.SetLeft(scanBar, 32.0);
+
+            // Crisp luminous optical leading edge beam
             var leadStrip = new Rectangle
             {
-                Width = 2.5,
-                Height = hostH,
-                Fill = leadFill
+                Width = 9.0,
+                Height = overscanH,
+                Fill = leadGrad,
+                Effect = new DropShadowEffect { Color = Color.FromRgb(56, 189, 248), BlurRadius = 15, ShadowDepth = 0, Opacity = 0.90 }
             };
+            Canvas.SetLeft(leadStrip, 32.0 + barW - 11.0);
 
-            var slideX = new TranslateTransform(-barW, 0);
-            var leadX = new TranslateTransform(-2.5, 0);
-            slideBar.RenderTransform = slideX;
-            leadStrip.RenderTransform = leadX;
-            fxCanvas.Children.Add(slideBar);
-            fxCanvas.Children.Add(leadStrip);
+            sweepGroup.Children.Add(echoBar);
+            sweepGroup.Children.Add(slideBar);
+            sweepGroup.Children.Add(scanBar);
+            sweepGroup.Children.Add(leadStrip);
+
+            var slideX = new TranslateTransform(-(barW + 70.0), -22.0);
+            var slant = new SkewTransform(-10.0, 0.0);
+            var xfGroup = new TransformGroup();
+            xfGroup.Children.Add(slant);
+            xfGroup.Children.Add(slideX);
+            sweepGroup.RenderTransform = xfGroup;
+
+            fxCanvas.Children.Add(sweepGroup);
             fxHost.Child = fxCanvas;
 
-            // Insert strictly BEHIND _mainHudGrid so the flat light-blue bar slides cleanly across the background
+            // Insert strictly BEHIND _mainHudGrid so the retro optical sweep shimmers cleanly behind the HUD
             _shellGrid.Children.Insert(0, fxHost);
 
-            const double totalDurSec = 1.15;
-            double startX = -barW;
-            double endX = hostW + 12.0;
+            const double totalDurSec = 1.65;
+            double startX = -(barW + 75.0);
+            double endX = hostW + 65.0;
 
             var fxSw = Stopwatch.StartNew();
             var fxTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
@@ -3067,13 +3289,20 @@ namespace KeyHUD
                 double ease = p < 0.5
                     ? 2.0 * p * p
                     : 1.0 - Math.Pow(-2.0 * p + 2.0, 2.0) / 2.0;
-                double x = startX + (endX - startX) * ease;
-                slideX.X = x;
-                leadX.X = x + barW - 2.5;
+                slideX.X = startX + (endX - startX) * ease;
+
+                // Live animated optical shimmer ripple across the bar's internal blue light bands
+                double pulse1 = 0.5 + 0.5 * Math.Sin(t * 14.0);
+                double pulse2 = 0.5 + 0.5 * Math.Sin(t * 9.5 + 1.4);
+                gs2.Offset = 0.50 + 0.09 * pulse1;
+                gs3.Offset = 0.74 + 0.06 * pulse2;
+                gs2.Color = Color.FromArgb((byte)(82 + (int)(40 * pulse1)), 59, 130, 246);
+                gs4.Color = Color.FromArgb((byte)(158 + (int)(68 * pulse2)), 224, 242, 254);
+                leadStrip.Opacity = 0.78 + 0.22 * pulse1;
 
                 double alpha = 1.0;
-                if (p < 0.10) alpha = p / 0.10;
-                else if (p > 0.78) alpha = Math.Max(0.0, (1.0 - p) / 0.22);
+                if (p < 0.12) alpha = p / 0.12;
+                else if (p > 0.76) alpha = Math.Max(0.0, (1.0 - p) / 0.24);
                 fxHost.Opacity = alpha;
             };
             fxTimer.Start();
@@ -4533,6 +4762,11 @@ namespace KeyHUD
                 SaveCustomLabels();
                 _savedDevColorOverrides.Clear();
                 foreach (var kv in _devColorOverrides) _savedDevColorOverrides[kv.Key] = kv.Value;
+                _savedAppFilterMode = _appFilterMode;
+                _savedAllowedApps.Clear();
+                foreach (string a in _allowedApps) _savedAllowedApps.Add(a);
+                _savedBlockedApps.Clear();
+                foreach (string b in _blockedApps) _savedBlockedApps.Add(b);
                 SaveUiState();
                 foreach (int committedId in _unsavedOriginalVolumes.Keys.ToList())
                     _sessionVolumeOverrides.Remove(committedId);
@@ -10197,6 +10431,420 @@ namespace KeyHUD
             };
             body.Children.Add(hideHoverRow);
 
+            // === APP TRIGGER FILTER (VPN-STYLE SPLIT-TUNNEL) ===
+            addSec("APP TRIGGER FILTER (SPLIT-TUNNEL)",
+                "Pick specific apps on your PC where macros DO trigger while Key HUD isn't up, or use Reverse Split-Tunnel to block specific apps while everything else triggers. Leave both unchecked to hide the lists and use normal focused/pinned behavior.");
+
+            var allowModeMark = new TextBlock
+            {
+                Text = "✓",
+                FontFamily = _appFont,
+                FontSize = 7.4,
+                FontWeight = FontWeights.Bold,
+                Foreground = BrushFromHex(_theme.MutedFg, 225),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Visibility = _appFilterMode == 1 ? Visibility.Visible : Visibility.Collapsed
+            };
+            var allowModeBox = new Border
+            {
+                Width = 10.5, Height = 10.5, CornerRadius = new CornerRadius(2), BorderThickness = new Thickness(1),
+                BorderBrush = BrushFromHex(_theme.MutedFg, 160), Background = Brushes.Transparent,
+                Margin = new Thickness(0, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center,
+                Cursor = Cursors.Hand,
+                Child = allowModeMark
+            };
+            var allowModeRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 2) };
+            allowModeRow.Children.Add(allowModeBox);
+            allowModeRow.Children.Add(new TextBlock
+            {
+                Text = "Allow List — trigger in listed apps while HUD isn't up (block others)",
+                FontFamily = _appFont, FontSize = 7.7, Foreground = BrushFromHex(_theme.MutedFg, 200),
+                VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap
+            });
+            body.Children.Add(allowModeRow);
+
+            var blockModeMark = new TextBlock
+            {
+                Text = "✓",
+                FontFamily = _appFont,
+                FontSize = 7.4,
+                FontWeight = FontWeights.Bold,
+                Foreground = BrushFromHex("#D4949D", 205),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Visibility = _appFilterMode == 2 ? Visibility.Visible : Visibility.Collapsed
+            };
+            var blockModeBox = new Border
+            {
+                Width = 10.5, Height = 10.5, CornerRadius = new CornerRadius(2), BorderThickness = new Thickness(1),
+                BorderBrush = BrushFromHex("#C7838D", 120), Background = Brushes.Transparent,
+                Margin = new Thickness(0, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center,
+                Cursor = Cursors.Hand,
+                Child = blockModeMark
+            };
+            var blockModeRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 3) };
+            blockModeRow.Children.Add(blockModeBox);
+            blockModeRow.Children.Add(new TextBlock
+            {
+                Text = "Reverse Split-Tunnel — Block listed apps (all other apps DO trigger)",
+                FontFamily = _appFont, FontSize = 7.7, Foreground = BrushFromHex(_theme.MutedFg, 200),
+                VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap
+            });
+            body.Children.Add(blockModeRow);
+
+            // Hidden when neither checkbox is selected!
+            var appListHost = new Border
+            {
+                CornerRadius = new CornerRadius(5),
+                BorderThickness = new Thickness(0.9),
+                BorderBrush = BrushFromHex(_theme.FrameBorder, 105),
+                Background = new SolidColorBrush(Color.FromArgb(140, _theme.FrameRgb.R, _theme.FrameRgb.G, _theme.FrameRgb.B)),
+                Padding = new Thickness(7, 6, 7, 6),
+                Margin = new Thickness(0, 3, 0, 2),
+                Visibility = _appFilterMode == 0 ? Visibility.Collapsed : Visibility.Visible
+            };
+            var appListStack = new StackPanel();
+            var appListModeTitle = new TextBlock
+            {
+                FontFamily = _appFont,
+                FontSize = 7.4,
+                FontWeight = FontWeights.Bold,
+                Margin = new Thickness(0, 0, 0, 4)
+            };
+            appListStack.Children.Add(appListModeTitle);
+
+            // Row A: Pick a currently running window/app on this PC
+            var runPickerRow = new Grid { Margin = new Thickness(0, 0, 0, 4) };
+            runPickerRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            runPickerRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            runPickerRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var runAppsCombo = new ComboBox
+            {
+                FontFamily = _appFont,
+                FontSize = 7.6,
+                Height = 20,
+                VerticalContentAlignment = VerticalAlignment.Center
+            };
+            var runningLookup = new List<Tuple<string, string>>();
+            Action populateRunningApps = () =>
+            {
+                runningLookup = GetRunningDesktopApps();
+                runAppsCombo.Items.Clear();
+                foreach (var ra in runningLookup) runAppsCombo.Items.Add(ra.Item2);
+                if (runAppsCombo.Items.Count > 0) runAppsCombo.SelectedIndex = 0;
+            };
+            populateRunningApps();
+
+            var refreshAppsBtn = new Button
+            {
+                Content = "↻",
+                FontFamily = _appFont,
+                FontSize = 8.4,
+                Padding = new Thickness(5, 0, 5, 0),
+                Height = 20,
+                Margin = new Thickness(4, 0, 0, 0),
+                Background = new SolidColorBrush(Color.FromArgb(180, _theme.KbRgb.R, _theme.KbRgb.G, _theme.KbRgb.B)),
+                Foreground = BrushFromHex(_theme.MutedFg, 225),
+                BorderBrush = BrushFromHex(_theme.FrameBorder, 105),
+                BorderThickness = new Thickness(0.8),
+                Cursor = Cursors.Hand,
+                ToolTip = "Refresh list of open apps on your PC"
+            };
+            refreshAppsBtn.Click += (s, e) => populateRunningApps();
+
+            var addRunAppBtn = new Button
+            {
+                Content = "+ Add",
+                FontFamily = _appFont,
+                FontSize = 7.5,
+                FontWeight = FontWeights.SemiBold,
+                Padding = new Thickness(7, 0, 7, 0),
+                Height = 20,
+                Margin = new Thickness(4, 0, 0, 0),
+                Background = BrushFromHex(_theme.CtrlBadgeBg, 225),
+                Foreground = BrushFromHex(_theme.CtrlBadgeFg),
+                BorderBrush = BrushFromHex(_theme.CtrlBorder, 185),
+                BorderThickness = new Thickness(0.8),
+                Cursor = Cursors.Hand
+            };
+
+            Grid.SetColumn(runAppsCombo, 0);
+            Grid.SetColumn(refreshAppsBtn, 1);
+            Grid.SetColumn(addRunAppBtn, 2);
+            runPickerRow.Children.Add(runAppsCombo);
+            runPickerRow.Children.Add(refreshAppsBtn);
+            runPickerRow.Children.Add(addRunAppBtn);
+            appListStack.Children.Add(runPickerRow);
+
+            // Row B: Manual exe name or Browse .exe
+            var manualRow = new Grid { Margin = new Thickness(0, 0, 0, 5) };
+            manualRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            manualRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            manualRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var manualExeBox = new TextBox
+            {
+                Height = 19,
+                FontFamily = _appFont,
+                FontSize = 7.6,
+                Padding = new Thickness(4, 1, 4, 1),
+                Background = new SolidColorBrush(Color.FromArgb(220, _theme.KbRgb.R, _theme.KbRgb.G, _theme.KbRgb.B)),
+                Foreground = BrushFromHex(_theme.MutedFg, 185),
+                CaretBrush = BrushFromHex(_theme.TitleFg),
+                BorderBrush = BrushFromHex(_theme.FrameBorder, 115),
+                BorderThickness = new Thickness(0.8),
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Text = "Or type app.exe (e.g. discord.exe)"
+            };
+            bool manualPlaceholder = true;
+            manualExeBox.GotFocus += (s, e) =>
+            {
+                if (manualPlaceholder)
+                {
+                    manualPlaceholder = false;
+                    manualExeBox.Text = "";
+                    manualExeBox.Foreground = BrushFromHex(_theme.TitleFg);
+                }
+            };
+            manualExeBox.LostFocus += (s, e) =>
+            {
+                if (string.IsNullOrWhiteSpace(manualExeBox.Text))
+                {
+                    manualPlaceholder = true;
+                    manualExeBox.Text = "Or type app.exe (e.g. discord.exe)";
+                    manualExeBox.Foreground = BrushFromHex(_theme.MutedFg, 185);
+                }
+            };
+
+            var addManualBtn = new Button
+            {
+                Content = "+",
+                FontFamily = _appFont, FontSize = 8.4, FontWeight = FontWeights.Bold,
+                Padding = new Thickness(6, 0, 6, 0), Height = 19, Margin = new Thickness(4, 0, 0, 0),
+                Background = BrushFromHex(_theme.CtrlBadgeBg, 225), Foreground = BrushFromHex(_theme.CtrlBadgeFg),
+                BorderBrush = BrushFromHex(_theme.CtrlBorder, 185), BorderThickness = new Thickness(0.8),
+                Cursor = Cursors.Hand, ToolTip = "Add typed .exe to list"
+            };
+            var browseExeBtn = new Button
+            {
+                Content = "…",
+                FontFamily = _appFont, FontSize = 8.2, FontWeight = FontWeights.Bold,
+                Padding = new Thickness(6, 0, 6, 0), Height = 19, Margin = new Thickness(4, 0, 0, 0),
+                Background = new SolidColorBrush(Color.FromArgb(180, _theme.KbRgb.R, _theme.KbRgb.G, _theme.KbRgb.B)),
+                Foreground = BrushFromHex(_theme.MutedFg, 225),
+                BorderBrush = BrushFromHex(_theme.FrameBorder, 105), BorderThickness = new Thickness(0.8),
+                Cursor = Cursors.Hand, ToolTip = "Browse for an .exe file on your PC"
+            };
+            Grid.SetColumn(manualExeBox, 0);
+            Grid.SetColumn(addManualBtn, 1);
+            Grid.SetColumn(browseExeBtn, 2);
+            manualRow.Children.Add(manualExeBox);
+            manualRow.Children.Add(addManualBtn);
+            manualRow.Children.Add(browseExeBtn);
+            appListStack.Children.Add(manualRow);
+
+            // Row C: Chips of saved apps in the active list
+            var appsChipsWrap = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 1, 0, 5) };
+            appListStack.Children.Add(appsChipsWrap);
+
+            // Row D: Clear button (auto-saves!) + Save reminder
+            var appFootRow = new Grid();
+            appFootRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            appFootRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            var clearAppsBtn = new Button
+            {
+                Content = "Clear List",
+                FontFamily = _appFont,
+                FontSize = 7.4,
+                FontWeight = FontWeights.SemiBold,
+                Padding = new Thickness(7, 1.8, 7, 1.8),
+                Background = BrushFromHex("#4C0519", 215),
+                Foreground = BrushFromHex("#FECDD3"),
+                BorderBrush = BrushFromHex("#F43F5E", 175),
+                BorderThickness = new Thickness(0.8),
+                Cursor = Cursors.Hand,
+                ToolTip = "Wipe all apps from this list and auto-save immediately"
+            };
+            var appSaveHint = new TextBlock
+            {
+                Text = "Press Save on HUD to keep list edits (Clear auto-saves).",
+                FontFamily = _appFont,
+                FontSize = 6.9,
+                Foreground = BrushFromHex(_theme.MutedFg, 170),
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(7, 0, 0, 0),
+                TextWrapping = TextWrapping.Wrap
+            };
+            Grid.SetColumn(clearAppsBtn, 0);
+            Grid.SetColumn(appSaveHint, 1);
+            appFootRow.Children.Add(clearAppsBtn);
+            appFootRow.Children.Add(appSaveHint);
+            appListStack.Children.Add(appFootRow);
+
+            appListHost.Child = appListStack;
+            body.Children.Add(appListHost);
+
+            Action refreshAppFilterUi = null;
+            refreshAppFilterUi = () =>
+            {
+                allowModeMark.Visibility = _appFilterMode == 1 ? Visibility.Visible : Visibility.Collapsed;
+                blockModeMark.Visibility = _appFilterMode == 2 ? Visibility.Visible : Visibility.Collapsed;
+                appListHost.Visibility = _appFilterMode == 0 ? Visibility.Collapsed : Visibility.Visible;
+                if (_appFilterMode == 0) return;
+
+                bool isAllow = (_appFilterMode == 1);
+                var activeSet = isAllow ? _allowedApps : _blockedApps;
+                appListModeTitle.Text = isAllow
+                    ? "ALLOWED APPS — triggers active here while HUD isn't up (" + activeSet.Count + "):"
+                    : "BLOCKED APPS — never trigger here; all other apps DO trigger (" + activeSet.Count + "):";
+                appListModeTitle.Foreground = BrushFromHex(isAllow ? "#4ADE80" : "#FB7185");
+
+                appsChipsWrap.Children.Clear();
+                if (activeSet.Count == 0)
+                {
+                    appsChipsWrap.Children.Add(new TextBlock
+                    {
+                        Text = isAllow ? "(No apps added yet — pick one above)" : "(None blocked — triggers active in all apps)",
+                        FontFamily = _appFont,
+                        FontSize = 7.3,
+                        FontStyle = FontStyles.Italic,
+                        Foreground = BrushFromHex(_theme.MutedFg, 165),
+                        Margin = new Thickness(1, 2, 0, 2)
+                    });
+                }
+                else
+                {
+                    foreach (string appName in activeSet.OrderBy(a => a, StringComparer.OrdinalIgnoreCase).ToList())
+                    {
+                        string appCap = appName;
+                        var chipSp = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+                        chipSp.Children.Add(new TextBlock
+                        {
+                            Text = appCap,
+                            FontFamily = new FontFamily("Consolas"),
+                            FontSize = 7.4,
+                            Foreground = BrushFromHex(_theme.TitleFg, 235),
+                            VerticalAlignment = VerticalAlignment.Center
+                        });
+                        var rmTxt = new TextBlock
+                        {
+                            Text = " ×",
+                            FontFamily = _appFont,
+                            FontSize = 8.4,
+                            FontWeight = FontWeights.Bold,
+                            Foreground = BrushFromHex("#FB7185"),
+                            VerticalAlignment = VerticalAlignment.Center,
+                            Cursor = Cursors.Hand
+                        };
+                        rmTxt.MouseLeftButtonDown += (rs, re) =>
+                        {
+                            re.Handled = true;
+                            activeSet.Remove(appCap);
+                            MarkUnsavedEdits();
+                            refreshAppFilterUi();
+                        };
+                        chipSp.Children.Add(rmTxt);
+                        appsChipsWrap.Children.Add(new Border
+                        {
+                            CornerRadius = new CornerRadius(3.5),
+                            BorderThickness = new Thickness(0.8),
+                            BorderBrush = BrushFromHex(isAllow ? "#4ADE80" : "#FB7185", 135),
+                            Background = new SolidColorBrush(Color.FromArgb(185, _theme.KbRgb.R, _theme.KbRgb.G, _theme.KbRgb.B)),
+                            Padding = new Thickness(5, 1.5, 4, 1.5),
+                            Margin = new Thickness(0, 0, 4, 3),
+                            Child = chipSp
+                        });
+                    }
+                }
+            };
+            refreshAppFilterUi();
+
+            Action<string> addAppToActiveList = (rawExe) =>
+            {
+                if (_appFilterMode == 0) return;
+                string norm = NormalizeAppExeName(rawExe);
+                if (string.IsNullOrEmpty(norm)) return;
+                var activeSet = _appFilterMode == 1 ? _allowedApps : _blockedApps;
+                if (activeSet.Add(norm))
+                {
+                    MarkUnsavedEdits();
+                    refreshAppFilterUi();
+                }
+            };
+
+            allowModeBox.MouseLeftButtonDown += (s, e) =>
+            {
+                e.Handled = true;
+                _appFilterMode = (_appFilterMode == 1) ? 0 : 1;
+                MarkUnsavedEdits();
+                refreshAppFilterUi();
+            };
+            blockModeBox.MouseLeftButtonDown += (s, e) =>
+            {
+                e.Handled = true;
+                _appFilterMode = (_appFilterMode == 2) ? 0 : 2;
+                MarkUnsavedEdits();
+                refreshAppFilterUi();
+            };
+            addRunAppBtn.Click += (s, e) =>
+            {
+                int idx = runAppsCombo.SelectedIndex;
+                if (idx >= 0 && idx < runningLookup.Count)
+                    addAppToActiveList(runningLookup[idx].Item1);
+            };
+            addManualBtn.Click += (s, e) =>
+            {
+                if (!manualPlaceholder && !string.IsNullOrWhiteSpace(manualExeBox.Text))
+                {
+                    addAppToActiveList(manualExeBox.Text);
+                    manualExeBox.Text = "";
+                }
+            };
+            manualExeBox.KeyDown += (s, e) =>
+            {
+                if (e.Key == Key.Enter && !manualPlaceholder && !string.IsNullOrWhiteSpace(manualExeBox.Text))
+                {
+                    e.Handled = true;
+                    addAppToActiveList(manualExeBox.Text);
+                    manualExeBox.Text = "";
+                }
+            };
+            browseExeBtn.Click += (s, e) =>
+            {
+                try
+                {
+                    using (var ofd = new Forms.OpenFileDialog())
+                    {
+                        ofd.Title = "Select Application (.exe)";
+                        ofd.Filter = "Programs (*.exe)|*.exe|All Files (*.*)|*.*";
+                        if (ofd.ShowDialog() == Forms.DialogResult.OK && !string.IsNullOrWhiteSpace(ofd.FileName))
+                            addAppToActiveList(ofd.FileName);
+                    }
+                }
+                catch { }
+            };
+            clearAppsBtn.Click += (s, e) =>
+            {
+                if (_appFilterMode == 1)
+                {
+                    _allowedApps.Clear();
+                    _savedAllowedApps.Clear();
+                }
+                else if (_appFilterMode == 2)
+                {
+                    _blockedApps.Clear();
+                    _savedBlockedApps.Clear();
+                }
+                // Clear auto-saves immediately!
+                SaveUiState();
+                refreshAppFilterUi();
+                ShowHeaderStatus("App list cleared & saved", "#4ADE80", 2000);
+            };
+
+
             // Playback timer-bar & active key color toggles inside ReadMe.MD
             addSec(T("PLAYBACK BAR & ACTIVE KEY STYLE", "播放进度条与按键高亮样式"),
                 T("By default, playing sounds show a flat pressed-key color and a flat light-blue sliding timer bar. Use the toggles below to hide the timer bar completely or switch back to the classic white/theme timer bar or classic yellow glassy glow (all saved between sessions).",
@@ -11476,6 +12124,12 @@ namespace KeyHUD
                 _devPanelExpanded = false;
                 _devColorOverrides.Clear();
                 _savedDevColorOverrides.Clear();
+                _appFilterMode = 0;
+                _savedAppFilterMode = 0;
+                _allowedApps.Clear();
+                _savedAllowedApps.Clear();
+                _blockedApps.Clear();
+                _savedBlockedApps.Clear();
                 _twistShuffleBtnEnabled = false;
                 _twistCrtEnabled = false;
                 _twistCrtActive = false;
@@ -12109,15 +12763,19 @@ namespace KeyHUD
 
                     if (!string.IsNullOrEmpty(_stopComboKey) && curCombo == _stopComboKey)
                     {
-                        StopAllPlayback();
+                        if (IsHudFocusedOrPinned() || _audioEngine.IsPlaying)
+                            StopAllPlayback();
                         return;
                     }
 
-                    List<KeybindItem> matches;
-                    if (_comboLookup.TryGetValue(curCombo, out matches) && matches.Count > 0)
+                    if (IsHudFocusedOrPinned())
                     {
-                        PlayKeybindItem(matches[0]);
-                        return;
+                        List<KeybindItem> matches;
+                        if (_comboLookup.TryGetValue(curCombo, out matches) && matches.Count > 0)
+                        {
+                            PlayKeybindItem(matches[0]);
+                            return;
+                        }
                     }
                     RefreshAllVisuals();
                 }));
@@ -12502,6 +13160,40 @@ namespace KeyHUD
                 if (d.ContainsKey("TwistCrtActive")) _twistCrtActive = Convert.ToBoolean(d["TwistCrtActive"]);
                 if (d.ContainsKey("TwistRainbowEnabled")) _twistRainbowEnabled = Convert.ToBoolean(d["TwistRainbowEnabled"]);
                 if (d.ContainsKey("TwistRainbowActive")) _twistRainbowActive = Convert.ToBoolean(d["TwistRainbowActive"]);
+                if (d.ContainsKey("AppFilterMode"))
+                {
+                    int m = Math.Max(0, Math.Min(2, Convert.ToInt32(d["AppFilterMode"])));
+                    _appFilterMode = m;
+                    _savedAppFilterMode = m;
+                }
+                if (d.ContainsKey("AllowedApps"))
+                {
+                    var arr = d["AllowedApps"] as object[];
+                    if (arr != null)
+                    {
+                        _allowedApps.Clear();
+                        _savedAllowedApps.Clear();
+                        foreach (var o in arr)
+                        {
+                            string n = NormalizeAppExeName(Convert.ToString(o));
+                            if (!string.IsNullOrEmpty(n)) { _allowedApps.Add(n); _savedAllowedApps.Add(n); }
+                        }
+                    }
+                }
+                if (d.ContainsKey("BlockedApps"))
+                {
+                    var arr = d["BlockedApps"] as object[];
+                    if (arr != null)
+                    {
+                        _blockedApps.Clear();
+                        _savedBlockedApps.Clear();
+                        foreach (var o in arr)
+                        {
+                            string n = NormalizeAppExeName(Convert.ToString(o));
+                            if (!string.IsNullOrEmpty(n)) { _blockedApps.Add(n); _savedBlockedApps.Add(n); }
+                        }
+                    }
+                }
                 if (d.ContainsKey("UseAltFont"))
                 {
                     _useAltFont = Convert.ToBoolean(d["UseAltFont"]);
@@ -12586,6 +13278,9 @@ namespace KeyHUD
                     { "TwistCrtActive", _twistCrtActive },
                     { "TwistRainbowEnabled", _twistRainbowEnabled },
                     { "TwistRainbowActive", _twistRainbowActive },
+                    { "AppFilterMode", _savedAppFilterMode },
+                    { "AllowedApps", _savedAllowedApps.ToArray() },
+                    { "BlockedApps", _savedBlockedApps.ToArray() },
                     { "UseAltFont", _useAltFont },
                     { "Language", _language },
                     { "ChineseMode", _chineseMode },
